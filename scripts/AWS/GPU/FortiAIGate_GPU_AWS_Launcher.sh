@@ -11,6 +11,13 @@ forti_child_arg=${1:-}
 export AWS_PAGER="" AWS_CLI_AUTO_PROMPT=off
 
 printf '\nFortiAIGate 8.0.2 — AWS GPU lab\n'
+forti_prefill=0
+if [[ $forti_action == menu || $forti_action == create ]] && (( $# == 4 )); then
+    if [[ ( $1 == --username && $3 == --public-ip ) || ( $3 == --username && $1 == --public-ip ) ]]; then
+        forti_prefill=1
+        forti_action=create
+    fi
+fi
 case "$forti_action" in
     menu)
         if (( $# != 0 )); then
@@ -35,7 +42,7 @@ case "$forti_action" in
         done
         ;;
     create)
-        if (( $# > 1 )); then
+        if (( $# > 1 && !forti_prefill )); then
             printf 'Use one GPU action at a time. No script was started.\n' >&2; exit 1
         fi
         if (( $# == 1 )); then
@@ -199,7 +206,9 @@ if (
     export PATH="$forti_workspace/bin:$PATH"
     export FORTIAIGATE_AWS_CLI="$forti_aws"
     export FORTIAIGATE_SCRIPT_DIR="$forti_workspace"
-    if [[ -n $forti_child_arg ]]; then
+    if (( forti_prefill )); then
+        bash "$forti_download" "$@"
+    elif [[ -n $forti_child_arg ]]; then
         bash "$forti_download" "$forti_child_arg"
     else
         bash "$forti_download"

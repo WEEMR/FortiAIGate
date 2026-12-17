@@ -2,28 +2,28 @@
   "edition": "gpu",
   "files": {
     "FortiAIGate_AWS_GPU_Lab_Scripts.zip": {
-      "sha256": "3d4ed09d57a1a8715fa9f94dab3a76f81efb9d6bcd6420e38e3f42e0d5b522f0",
-      "size": 285666
+      "sha256": "c6cf249e510b1028fe2f6db9b4ac3aa650643f645a976c5868c2bcddb950bd82",
+      "size": 281816
     },
     "README.txt": {
-      "sha256": "8dd66f8be5b9f3f705480b0a7ce56964da1abf3a95ade3b289c5cc5bf046e555",
-      "size": 18095
+      "sha256": "c13b8a3ef39f9057da8ac598c61ca3417cfa9de0295c76910a4685af400dba9b",
+      "size": 18356
     },
     "SHA256SUMS": {
-      "sha256": "ee0f1f05d65d43a3d84775604d016223de4be0b9982ee3a2ac9b079b6e4d7786",
+      "sha256": "73895bb25528e3a89f07af24b55330252eb8710eff12c3731e474442e2e0b825",
       "size": 770
     },
     "create_fortiaigate_gpu_aws.sh": {
-      "sha256": "c8c2b345d89c8c9bd047a4226025d97d80392a28935fd2c7e3153ea9ec5a974b",
-      "size": 196940
+      "sha256": "a50cfc418dab0a3de7a1b31a5c6557cffa3cc3cba284e8a7ab121ed9c7095551",
+      "size": 192475
     },
     "destroy_fortiaigate_gpu_aws.sh": {
-      "sha256": "08d3dd6ed380415f7bd47ec326edd8f5a1e423caf08652959ac3a448994bd6bc",
+      "sha256": "0f185020b9f5e3849382de552927fc39930ff16f8cff721f85932356ea312336",
       "size": 19366
     },
     "fortiaigate_gpu_aws_launcher.sh": {
-      "sha256": "4172739045dd3dc9d1325fb70f0fb9f659ceb1336146996de51137785c263517",
-      "size": 8953
+      "sha256": "2169961e9cba0dde23f02de04816f5a8392bba5aee5ecbe5f9c3eca922cb2792",
+      "size": 9307
     },
     "required-fortinet-files.txt": {
       "sha256": "f8a878ed838a791ded3185c96d48f1f72dd903c7277d3575266212d6b136cde0",
@@ -34,10 +34,10 @@
       "size": 13989
     },
     "user_data/prepare_fortiaigate_gpu.sh": {
-      "sha256": "4693ad458f687889ff074c1436f7e121ddc53d03ec0a695d672d0046325eb320",
+      "sha256": "518e5d8fa0d370a7796d12cabba7e7e8775c6bbf36a47293fbca51c63794842c",
       "size": 26498
     }
   },
   "schema_version": 1,
-  "version": "2026-11-02.2"
+  "version": "2026-12-17.1"
 }
