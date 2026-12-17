@@ -1,0 +1,55 @@
+{
+  "files": {
+    "FortiAIGate_AWS_GPU_Lab_Scripts.zip": {
+      "sha256": "c6cf249e510b1028fe2f6db9b4ac3aa650643f645a976c5868c2bcddb950bd82",
+      "size": 281816
+    },
+    "README.txt": {
+      "sha256": "c13b8a3ef39f9057da8ac598c61ca3417cfa9de0295c76910a4685af400dba9b",
+      "size": 18356
+    },
+    "SHA256SUMS": {
+      "sha256": "73895bb25528e3a89f07af24b55330252eb8710eff12c3731e474442e2e0b825",
+      "size": 770
+    },
+    "_stable/scripts/AWS/GPU/FortiAIGate_GPU_AWS_Launcher.sh": {
+      "sha256": "3c9f6a545d26ec450eef018d34d3d151df8388f5a5392758c1385f3977d3b84c",
+      "size": 9266
+    },
+    "create_fortiaigate_gpu_aws.sh": {
+      "sha256": "a50cfc418dab0a3de7a1b31a5c6557cffa3cc3cba284e8a7ab121ed9c7095551",
+      "size": 192475
+    },
+    "destroy_fortiaigate_gpu_aws.sh": {
+      "sha256": "0f185020b9f5e3849382de552927fc39930ff16f8cff721f85932356ea312336",
+      "size": 19366
+    },
+    "fortiaigate_gpu_aws_launcher.sh": {
+      "sha256": "2169961e9cba0dde23f02de04816f5a8392bba5aee5ecbe5f9c3eca922cb2792",
+      "size": 9307
+    },
+    "manifest.json": {
+      "sha256": "54902206b0136a04a80d22f156bae45dc7ee29138c5340c218baf7321854e48f",
+      "size": 1422
+    },
+    "required-fortinet-files.txt": {
+      "sha256": "f8a878ed838a791ded3185c96d48f1f72dd903c7277d3575266212d6b136cde0",
+      "size": 873
+    },
+    "user_data/prepare_fortiaigate_cpu.sh": {
+      "sha256": "db1cf5ca6d2a0519a2b633e6c3fd9991325d288bd064367891506d64c843ffb6",
+      "size": 13989
+    },
+    "user_data/prepare_fortiaigate_gpu.sh": {
+      "sha256": "518e5d8fa0d370a7796d12cabba7e7e8775c6bbf36a47293fbca51c63794842c",
+      "size": 26498
+    }
+  },
+  "repository": "WEEMR/FortiAIGate",
+  "schema_version": 1,
+  "stable_files": {
+    "scripts/AWS/GPU/FortiAIGate_GPU_AWS_Launcher.sh": "_stable/scripts/AWS/GPU/FortiAIGate_GPU_AWS_Launcher.sh"
+  },
+  "tag": "gpu-2026-12-17.1",
+  "version": "2026-12-17.1"
+}
