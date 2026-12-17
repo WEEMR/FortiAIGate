@@ -1,0 +1,21 @@
+{
+  "files": {
+    "FortiAIGate_GPU_AutoCleanup.json": {
+      "sha256": "0564c22428f683c5f538f670e8c33095150fe5c9a5ce9d55e94397d66a7b25e6",
+      "size": 14235
+    },
+    "FortiAIGate_GPU_CloudFormation.json": {
+      "sha256": "7b17c3574d83491fa54bc5d05a520b3ccdc4f0d5f491a19315e66d11a901de30",
+      "size": 80637
+    },
+    "manifest.json": {
+      "sha256": "5ec50b93f2c47097bdb0a737ab3bddf47f7ea09b4ba0815cd1c214dafc362089",
+      "size": 405
+    }
+  },
+  "repository": "WEEMR/FortiAIGate",
+  "schema_version": 1,
+  "stable_files": {},
+  "tag": "gpu-cfn-2026-12-17.2",
+  "version": "2026-12-17.2"
+}

@@ -1,0 +1,200 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Shared FortiAIGate GPU janitor; removes retired per-lab cleanup roles after stack deletion",
+  "Outputs": {
+    "ConsoleCleanupVersion": {
+      "Export": {
+        "Name": "FortiAIGate-GPU-AutoCleanup-ConsoleV1"
+      },
+      "Value": "1"
+    },
+    "JanitorFunction": {
+      "Value": {
+        "Ref": "Function"
+      }
+    },
+    "JanitorFunctionArn": {
+      "Export": {
+        "Name": "FortiAIGate-GPU-AutoCleanup-FunctionArn"
+      },
+      "Value": {
+        "Fn::GetAtt": [
+          "Function",
+          "Arn"
+        ]
+      }
+    },
+    "JanitorVersion": {
+      "Value": "2"
+    }
+  },
+  "Resources": {
+    "Function": {
+      "DependsOn": "Logs",
+      "Properties": {
+        "Code": {
+          "ZipFile": "import boto3,json,os,random,re\niam=boto3.client(\"iam\")\ncfn=boto3.client(\"cloudformation\",region_name=os.environ[\"REGION\"])\nACCOUNT=os.environ[\"ACCOUNT_ID\"]\nREGION=os.environ[\"REGION\"]\nPARTITION=os.environ[\"PARTITION\"]\nMARKER=\"FortiAIGate-GPU-AWS-v1\"\nVERSIONS=(\"2h-stop-12h-delete-v1\",\"8h-delete-v2\")\nSUFFIX=\"_FortiAIGate_GPU_CleanupRole\"\n\ndef code(error):\n    return getattr(error,\"response\",{}).get(\"Error\",{}).get(\"Code\",\"\")\n\ndef pages(client,operation,key,**kwargs):\n    request=dict(kwargs)\n    for _ in range(1000):\n        page=getattr(client,operation)(**request)\n        for item in page.get(key,[]): yield item\n        if not page.get(\"IsTruncated\"): return\n        marker=page.get(\"Marker\")\n        if not marker or marker==request.get(\"Marker\"):\n            raise RuntimeError(\"IAM pagination did not advance\")\n        request[\"Marker\"]=marker\n    raise RuntimeError(\"IAM pagination exceeded its safety limit\")\n\ndef owned(role):\n    name=role.get(\"RoleName\",\"\")\n    match=re.fullmatch(r\"([A-Za-z][A-Za-z0-9]{0,23})\"+re.escape(SUFFIX),name)\n    if not match: return None\n    tags={t[\"Key\"]:t[\"Value\"] for t in role.get(\"Tags\",[])}\n    if tags.get(\"DeploymentGuide\")!=MARKER or tags.get(\"BudgetVersion\") not in VERSIONS: return None\n    prefix=match.group(1).lower()\n    if (not role.get(\"RoleId\") or tags.get(\"UserPrefix\")!=prefix\n            or role.get(\"Arn\")!=\"arn:\"+PARTITION+\":iam::\"+ACCOUNT+\":role/\"+name):\n        raise ValueError(\"Cleanup role identity disagrees with its ownership tags\")\n    stack_id=tags.get(\"BudgetStack\",\"\")\n    expected=\"arn:\"+PARTITION+\":cloudformation:\"+REGION+\":\"+ACCOUNT+\":stack/FortiAIGate-GPU-\"+prefix+\"/\"\n    if not re.fullmatch(re.escape(expected)+r\"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\",stack_id):\n        raise ValueError(\"Cleanup role has an invalid original lab stack ARN\")\n    return prefix,stack_id\n\ndef stack_gone(prefix,stack_id):\n    try:\n        result=cfn.describe_stacks(StackName=stack_id)\n    except Exception as error:\n        message=getattr(error,\"response\",{}).get(\"Error\",{}).get(\"Message\",\"\")\n        if code(error)==\"ValidationError\" and \"does not exist\" in message.lower(): return True\n        raise\n    stacks=result.get(\"Stacks\",[])\n    if len(stacks)!=1: raise ValueError(\"Expected one original lab stack\")\n    stack=stacks[0]\n    tags={t[\"Key\"]:t[\"Value\"] for t in stack.get(\"Tags\",[])}\n    if (stack.get(\"StackId\")!=stack_id or stack.get(\"StackName\")!=\"FortiAIGate-GPU-\"+prefix\n            or tags.get(\"DeploymentGuide\")!=MARKER or tags.get(\"UserPrefix\")!=prefix):\n        raise ValueError(\"Original lab stack ownership could not be verified\")\n    return stack.get(\"StackStatus\")==\"DELETE_COMPLETE\"\n\ndef cleanup(name):\n    try: role=iam.get_role(RoleName=name)[\"Role\"]\n    except Exception as error:\n        if code(error)==\"NoSuchEntity\": return \"already-gone\"\n        raise\n    target=owned(role)\n    if not target: return \"unowned\"\n    prefix,stack_id=target\n    if not retired(role,prefix,stack_id): return \"stack-still-exists\"\n    policies=list(pages(iam,\"list_role_policies\",\"PolicyNames\",RoleName=name))\n    attached=list(pages(iam,\"list_attached_role_policies\",\"AttachedPolicies\",RoleName=name))\n    profiles=list(pages(iam,\"list_instance_profiles_for_role\",\"InstanceProfiles\",RoleName=name))\n    if attached or profiles or set(policies)-{\"DeleteOnlyThisLab\"}:\n        raise ValueError(\"Cleanup role was modified or reused\")\n    if policies:\n        policy=iam.get_role_policy(RoleName=name,PolicyName=\"DeleteOnlyThisLab\")\n        document=policy.get(\"PolicyDocument\",{})\n        if isinstance(document,str): document=json.loads(document)\n        statements=document.get(\"Statement\",[])\n        if isinstance(statements,dict): statements=[statements]\n        # Known cleanup policies scope EC2 mutations to this original stack.\n        # Refuse a repurposed policy, even if its old name and tags were kept.\n        if not any(isinstance(s,dict) and s.get(\"Condition\",{}).get(\"StringEquals\",{}).get(\n                \"ec2:ResourceTag/FortiAIGateBudgetStack\")==stack_id for s in statements):\n            raise ValueError(\"Cleanup policy no longer identifies the original lab\")\n    # Re-read authoritative ownership immediately before mutating it. Another\n    # janitor invocation or authenticated Destroy can safely race these calls.\n    latest=iam.get_role(RoleName=name)[\"Role\"]\n    if (owned(latest)!=target or latest.get(\"RoleId\")!=role.get(\"RoleId\") or tags_of(latest)!=tags_of(role)):\n        raise ValueError(\"Cleanup role ownership changed\")\n    if not retired(latest,prefix,stack_id): return \"stack-still-exists\"\n    if policies:\n        try: iam.delete_role_policy(RoleName=name,PolicyName=\"DeleteOnlyThisLab\")\n        except Exception as error:\n            if code(error)!=\"NoSuchEntity\": raise\n    try: iam.delete_role(RoleName=name)\n    except Exception as error:\n        if code(error)!=\"NoSuchEntity\": raise\n    return \"removed\"\n\ndef handler(event,context):\n    counts={}\n    failed=0\n    candidates=[]\n    for item in pages(iam,\"list_roles\",\"Roles\",MaxItems=1000):\n        name=item.get(\"RoleName\",\"\")\n        if re.fullmatch(r\"[A-Za-z][A-Za-z0-9]{0,23}\"+re.escape(SUFFIX),name): candidates.append(name)\n    # Different ordering each tick prevents a large number of slow/active roles\n    # at the beginning of IAM's list from starving later retired cleanup roles.\n    random.shuffle(candidates)\n    for name in candidates:\n        if context and context.get_remaining_time_in_millis()<15000:\n            raise RuntimeError(\"Cleanup deferred; the next scheduled invocation will retry\")\n        try:\n            result=cleanup(name)\n            counts[result]=counts.get(result,0)+1\n        except ValueError:\n            counts[\"rejected-modified-role\"]=counts.get(\"rejected-modified-role\",0)+1\n        except Exception as error:\n            if code(error)==\"NoSuchEntity\":\n                counts[\"already-gone\"]=counts.get(\"already-gone\",0)+1\n            else:\n                failed+=1\n                print(\"Deferred a cleanup role; AWS error code:\",code(error) or type(error).__name__)\n    print(json.dumps({\"cleanup_results\":counts,\"deferred_errors\":failed},sort_keys=True))\n    if failed: raise RuntimeError(\"Some cleanup roles were deferred; scheduled retries remain enabled\")\n    return counts\n\n\"\"\"Extra ownership proof for console labs. Embedded into the shared worker.\"\"\"\n\ndef console_gone(role, prefix, stack_id):\n    tags = {tag[\"Key\"]: tag[\"Value\"] for tag in role[\"Tags\"]}\n    if tags.get(\"ConsoleCleanup\") != \"v1\" or tags[\"BudgetVersion\"] != \"8h-delete-v2\":\n        raise ValueError(\"Unsupported console role\")\n    # Never treat a missing or inaccessible console stack as a completed delete.\n    stacks = cfn.describe_stacks(StackName=stack_id)[\"Stacks\"]\n    if len(stacks) != 1:\n        raise ValueError(\"Expected exactly one console stack\")\n    stack = stacks[0]\n    name = \"FortiAIGate-GPU-\" + prefix\n    if stack[\"StackId\"] != stack_id or stack[\"StackName\"] != name:\n        raise ValueError(\"Console stack identity changed\")\n    if stack[\"StackStatus\"] != \"DELETE_COMPLETE\":\n        return False\n    # CloudFormation retains resource history under the unique stack ARN.\n    # LabConfig recorded the actual IAM ID at creation. Matching the name\n    # alone would let a replacement role inherit a previous lab's cleanup.\n    for logical, kind, physical in (\n        (\"BudgetCleanupRole\", \"AWS::IAM::Role\", role[\"RoleName\"]),\n        (\"LabConfig\", \"Custom::FortiAIGateConfig\", \"console-v1-\" + role[\"RoleId\"]),\n    ):\n        item = cfn.describe_stack_resource(StackName=stack_id, LogicalResourceId=logical)[\"StackResourceDetail\"]\n        if (item.get(\"StackId\") != stack_id or item.get(\"StackName\") != name\n                or item.get(\"ResourceType\") != kind or item.get(\"LogicalResourceId\") != logical\n                or item.get(\"PhysicalResourceId\") != physical):\n            raise ValueError(\"Original console resource could not be verified\")\n    return True\n\n\ndef tags_of(role):\n    return {t[\"Key\"]:t[\"Value\"] for t in role.get(\"Tags\",[])}\n\n\ndef retired(role, prefix, stack_id):\n    if \"ConsoleCleanup\" in tags_of(role):\n        return console_gone(role, prefix, stack_id)\n    return stack_gone(prefix, stack_id)\n"
+        },
+        "Environment": {
+          "Variables": {
+            "ACCOUNT_ID": {
+              "Ref": "AWS::AccountId"
+            },
+            "PARTITION": {
+              "Ref": "AWS::Partition"
+            },
+            "REGION": "us-east-1"
+          }
+        },
+        "FunctionName": "FortiAIGate_GPU_AutoCleanup",
+        "Handler": "index.handler",
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "Role",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.13",
+        "Timeout": 120
+      },
+      "Type": "AWS::Lambda::Function"
+    },
+    "Logs": {
+      "Properties": {
+        "LogGroupName": "/aws/lambda/FortiAIGate_GPU_AutoCleanup",
+        "RetentionInDays": 1
+      },
+      "Type": "AWS::Logs::LogGroup"
+    },
+    "Permission": {
+      "Properties": {
+        "Action": "lambda:InvokeFunction",
+        "FunctionName": {
+          "Ref": "Function"
+        },
+        "Principal": "events.amazonaws.com",
+        "SourceAccount": {
+          "Ref": "AWS::AccountId"
+        },
+        "SourceArn": {
+          "Fn::GetAtt": [
+            "Rule",
+            "Arn"
+          ]
+        }
+      },
+      "Type": "AWS::Lambda::Permission"
+    },
+    "Role": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "iam:ListRoles",
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:ListRolePolicies",
+                    "iam:GetRolePolicy",
+                    "iam:ListAttachedRolePolicies",
+                    "iam:ListInstanceProfilesForRole"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*_FortiAIGate_GPU_CleanupRole"
+                  }
+                },
+                {
+                  "Action": [
+                    "iam:DeleteRolePolicy",
+                    "iam:DeleteRole"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/BudgetVersion": [
+                        "2h-stop-12h-delete-v1",
+                        "8h-delete-v2"
+                      ],
+                      "aws:ResourceTag/DeploymentGuide": "FortiAIGate-GPU-AWS-v1"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/*_FortiAIGate_GPU_CleanupRole"
+                  }
+                },
+                {
+                  "Action": [
+                    "cloudformation:DescribeStacks",
+                    "cloudformation:DescribeStackResource"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudformation:us-east-1:${AWS::AccountId}:stack/FortiAIGate-GPU-*/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:us-east-1:${AWS::AccountId}:log-group:/aws/lambda/FortiAIGate_GPU_AutoCleanup:*"
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "RemoveOnlyRetiredGPUCleanupRoles"
+          }
+        ],
+        "RoleName": "FortiAIGate_GPU_AutoCleanup_Role",
+        "Tags": [
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-Janitor-v1"
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "Rule": {
+      "Properties": {
+        "Name": "FortiAIGate_GPU_AutoCleanup",
+        "ScheduleExpression": "rate(5 minutes)",
+        "State": "ENABLED",
+        "Targets": [
+          {
+            "Arn": {
+              "Fn::GetAtt": [
+                "Function",
+                "Arn"
+              ]
+            },
+            "Id": "RetiredCleanupRoles"
+          }
+        ]
+      },
+      "Type": "AWS::Events::Rule"
+    }
+  }
+}

@@ -24,6 +24,11 @@ Versioned downloads use [immutable gpu-2026-12-17.1](https://github.com/WEEMR/Fo
 | File | [cloudformation/releases/2026-12-17.1/FortiAIGate_GPU_CloudFormation.json](cloudformation/releases/2026-12-17.1/FortiAIGate_GPU_CloudFormation.json) | GPU Quick Create template with automatic zone selection and scheduled eight-hour deletion. |
 | File | [cloudformation/releases/2026-12-17.1/manifest.json](cloudformation/releases/2026-12-17.1/manifest.json) | GPU console template checksum and size. |
 | File | [cloudformation/releases/2026-12-17.1/publication.json](cloudformation/releases/2026-12-17.1/publication.json) | Immutable GPU console publication metadata. |
+| Folder | [cloudformation/releases/2026-12-17.2/](cloudformation/releases/2026-12-17.2/) | Console release from immutable tag gpu-cfn-2026-12-17.2. |
+| File | [cloudformation/releases/2026-12-17.2/FortiAIGate_GPU_AutoCleanup.json](cloudformation/releases/2026-12-17.2/FortiAIGate_GPU_AutoCleanup.json) | Shared GPU service that verifies stack deletion and removes the original lab cleanup role. |
+| File | [cloudformation/releases/2026-12-17.2/FortiAIGate_GPU_CloudFormation.json](cloudformation/releases/2026-12-17.2/FortiAIGate_GPU_CloudFormation.json) | GPU Quick Create template with automatic zone selection and scheduled eight-hour deletion. |
+| File | [cloudformation/releases/2026-12-17.2/manifest.json](cloudformation/releases/2026-12-17.2/manifest.json) | GPU console template checksum and size. |
+| File | [cloudformation/releases/2026-12-17.2/publication.json](cloudformation/releases/2026-12-17.2/publication.json) | Immutable GPU console publication metadata. |
 | File | [current.json](current.json) | Approved manifest: selects the current tested version and records payload SHA-256 hashes and byte sizes; updated only after verification. |
 | Folder | [releases/](releases/) | Retained version directories for reproducible downloads and rollback; existing snapshot bytes are preserved. |
 | Folder | [releases/2026-11-02.1/](releases/2026-11-02.1/) | Published AWS L40S GPU snapshot 2026-11-02.1, associated with immutable tag gpu-2026-11-02.1. |
