@@ -9,6 +9,75 @@ forti_expected_release=''
 forti_action=menu
 export AWS_PAGER="" AWS_CLI_AUTO_PROMPT=off
 
+if (( $# )); then
+    if ! command -v python3 >/dev/null 2>&1; then
+        printf 'Python 3 is unavailable. Open a new AWS CloudShell terminal tab.\n' >&2; exit 1
+    fi
+    # Validate before any download; the verified Create payload validates again.
+    python3 - "$@" <<'FORTI_OPTIONS_PY'
+"""Create inputs shared by the CPU launcher and generated Create payload."""
+import argparse
+import ipaddress
+import re
+
+
+def cpu_username(value):
+    if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,36}", value)
+            or value.lower().startswith("sg-")):
+        raise argparse.ArgumentTypeError("Use 1-37 letters, digits, underscores or hyphens; start with a letter or digit and avoid sg-.")
+    return value
+
+
+def cpu_public_ip(value):
+    try:
+        if not re.fullmatch(r"[0-9.]+(?:/32)?", value):
+            raise ValueError()
+        network = ipaddress.ip_network(value if "/" in value else value + "/32", strict=True)
+        address = network.network_address
+        if network.version != 4 or network.prefixlen != 32 or not address.is_global or address.is_multicast:
+            raise ValueError()
+        return str(network)
+    except ValueError:
+        raise argparse.ArgumentTypeError("Use one public unicast IPv4 address, with or without /32.") from None
+
+
+class CpuOptionOnce(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest) is not None:
+            parser.error(option_string + " may only be supplied once")
+        setattr(namespace, self.dest, values)
+
+
+def cpu_create_options(argv):
+    parser = argparse.ArgumentParser(prog="FortiAIGate CPU Create", allow_abbrev=False,
+        description="Supply a name and/or public IPv4 to select Create. Missing inputs are prompted; creation still requires confirmation.")
+    parser.add_argument("--username", type=cpu_username, action=CpuOptionOnce)
+    parser.add_argument("--public-ip", type=cpu_public_ip, action=CpuOptionOnce)
+    return parser.parse_args(argv)
+
+
+def confirm_cpu_create(username, source_cidr):
+    print(f"Create CPU lab: {username}; region: {REGION}; HTTPS source: {source_cidr}.", flush=True)
+    print("This creates billable AWS resources. The CPU lab has no automatic deletion timer; use Destroy when finished.", flush=True)
+    try:
+        accepted = input("Create this CPU lab? Type yes to continue: ").strip().lower() == "yes"
+    except EOFError:
+        accepted = False
+    if not accepted:
+        print("Cancelled. No resources were created.", flush=True)
+    return accepted
+import sys
+cpu_create_options(sys.argv[1:])
+FORTI_OPTIONS_PY
+    for forti_option in "$@"; do
+        if [[ $forti_option == --help || $forti_option == -h ]]; then exit 0; fi
+    done
+    if [[ $forti_action == destroy ]]; then
+        printf 'Create options cannot be used with Destroy.\n' >&2; exit 2
+    fi
+    forti_action=create
+fi
+
 printf '\nFortiAIGate CPU\n'
 if [[ $forti_action == menu ]]; then
     printf '\n1) Create\n2) Destroy\n0) Exit\n\n'
@@ -158,6 +227,6 @@ if (
     export PATH="$forti_workspace/bin:$PATH"
     export FORTIAIGATE_AWS_CLI="$forti_aws"
     export FORTIAIGATE_SCRIPT_DIR="$forti_workspace"
-    bash "$forti_download"
+    bash "$forti_download" "$@"
 ); then forti_status=0; else forti_status=$?; fi
 exit "$forti_status"

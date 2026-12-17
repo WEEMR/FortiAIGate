@@ -1,0 +1,23 @@
+{
+  "edition": "cpu",
+  "files": {
+    "create_fortiaigate_vpc.sh": {
+      "sha256": "e1ea276ca2acd5991ce8e3839dee038b258f946b7439ea3da005111480b8e166",
+      "size": 65062
+    },
+    "destroy_fortiaigate_vpc.sh": {
+      "sha256": "e0666c8cf9106217dfacc6e8cf620350a3447887363c820053c65336694be9ce",
+      "size": 48680
+    },
+    "fortiaigate_launcher.sh": {
+      "sha256": "89b482e51894d5ffcef376e6ce0be3d2576ee39cc1c62b6c262367e1b73e1436",
+      "size": 10016
+    },
+    "user_data/prepare_fortiaigate_cpu.sh": {
+      "sha256": "db1cf5ca6d2a0519a2b633e6c3fd9991325d288bd064367891506d64c843ffb6",
+      "size": 13989
+    }
+  },
+  "schema_version": 1,
+  "version": "2026-12-17.1"
+}
