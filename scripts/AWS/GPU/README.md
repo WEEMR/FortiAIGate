@@ -17,6 +17,13 @@ Versioned downloads use [immutable gpu-2026-12-17.1](https://github.com/WEEMR/Fo
 | Type | Path | Purpose |
 | --- | --- | --- |
 | File | [FortiAIGate_GPU_AWS_Launcher.sh](FortiAIGate_GPU_AWS_Launcher.sh) | Approved GPU menu for Create, Destroy, Connect, Restart, deadline extension and shared cleanup management. |
+| Folder | [cloudformation/](cloudformation/) | Native GPU CloudFormation templates for the AWS console, approved independently of CloudShell. |
+| File | [cloudformation/current.json](cloudformation/current.json) | Approved GPU Quick Create manifest with the template digest and size. |
+| Folder | [cloudformation/releases/](cloudformation/releases/) | Immutable GPU console template snapshots. |
+| Folder | [cloudformation/releases/2026-12-17.1/](cloudformation/releases/2026-12-17.1/) | Console release from immutable tag gpu-cfn-2026-12-17.1. |
+| File | [cloudformation/releases/2026-12-17.1/FortiAIGate_GPU_CloudFormation.json](cloudformation/releases/2026-12-17.1/FortiAIGate_GPU_CloudFormation.json) | GPU Quick Create template with automatic zone selection and scheduled eight-hour deletion. |
+| File | [cloudformation/releases/2026-12-17.1/manifest.json](cloudformation/releases/2026-12-17.1/manifest.json) | GPU console template checksum and size. |
+| File | [cloudformation/releases/2026-12-17.1/publication.json](cloudformation/releases/2026-12-17.1/publication.json) | Immutable GPU console publication metadata. |
 | File | [current.json](current.json) | Approved manifest: selects the current tested version and records payload SHA-256 hashes and byte sizes; updated only after verification. |
 | Folder | [releases/](releases/) | Retained version directories for reproducible downloads and rollback; existing snapshot bytes are preserved. |
 | Folder | [releases/2026-11-02.1/](releases/2026-11-02.1/) | Published AWS L40S GPU snapshot 2026-11-02.1, associated with immutable tag gpu-2026-11-02.1. |
