@@ -1,0 +1,11 @@
+{
+  "edition": "gpu-cfn",
+  "files": {
+    "FortiAIGate_GPU_CloudFormation.json": {
+      "sha256": "6d7a92be88fc72848c5fb3709ec1697d06c53b242088070b24a37c42285edab5",
+      "size": 79953
+    }
+  },
+  "schema_version": 1,
+  "version": "2026-12-17.1"
+}
