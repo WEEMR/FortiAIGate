@@ -35,6 +35,15 @@ Versioned downloads use [immutable gpu-2026-12-17.2](https://github.com/WEEMR/Fo
 | File | [cloudformation/releases/2026-12-17.3/manifest.json](cloudformation/releases/2026-12-17.3/manifest.json) | GPU console template checksum and size. |
 | File | [cloudformation/releases/2026-12-17.3/publication.json](cloudformation/releases/2026-12-17.3/publication.json) | Immutable GPU console publication metadata. |
 | File | [current.json](current.json) | Approved manifest: selects the current tested version and records payload SHA-256 hashes and byte sizes; updated only after verification. |
+| Folder | [files/](files/) | GPU archive download and verification for Linux. No cloud lab is created. |
+| File | [files/current.json](files/current.json) | Approved standalone helper and GNU checklists with byte sizes and SHA-256 digests. |
+| Folder | [files/releases/](files/releases/) | Immutable customer download tools and build-specific checksums. |
+| Folder | [files/releases/2026-12-17.1/](files/releases/2026-12-17.1/) | Standalone GPU files release from immutable tag gpu-files-2026-12-17.1. |
+| File | [files/releases/2026-12-17.1/FortiAIGate_GPU_Files.sh](files/releases/2026-12-17.1/FortiAIGate_GPU_Files.sh) | Use --presign BUCKET in AWS CloudShell, or --verify-only [DIR] on Linux for manually downloaded archives. |
+| File | [files/releases/2026-12-17.1/MD5SUMS](files/releases/2026-12-17.1/MD5SUMS) | GNU MD5 checklist for ten original images and one installer. |
+| File | [files/releases/2026-12-17.1/SHA512SUMS](files/releases/2026-12-17.1/SHA512SUMS) | GNU SHA-512 checklist for ten original images and one installer. |
+| File | [files/releases/2026-12-17.1/manifest.json](files/releases/2026-12-17.1/manifest.json) | SHA-256 and sizes of the standalone helper and both checksum lists. |
+| File | [files/releases/2026-12-17.1/publication.json](files/releases/2026-12-17.1/publication.json) | Immutable GPU files publication metadata. |
 | Folder | [releases/](releases/) | Retained version directories for reproducible downloads and rollback; existing snapshot bytes are preserved. |
 | Folder | [releases/2026-11-02.1/](releases/2026-11-02.1/) | Published AWS L40S GPU snapshot 2026-11-02.1, associated with immutable tag gpu-2026-11-02.1. |
 | File | [releases/2026-11-02.1/FortiAIGate_AWS_GPU_Lab_Scripts.zip](releases/2026-11-02.1/FortiAIGate_AWS_GPU_Lab_Scripts.zip) | AWS GPU script bundle with launcher, lifecycle actions, preparation helpers, instructions and integrity records. |
