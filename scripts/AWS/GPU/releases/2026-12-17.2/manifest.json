@@ -1,0 +1,43 @@
+{
+  "edition": "gpu",
+  "files": {
+    "FortiAIGate_AWS_GPU_Lab_Scripts.zip": {
+      "sha256": "90fd9b408d670709155dd1344f28a5d6d5b5bba285d2283ff067080de3478fe4",
+      "size": 287344
+    },
+    "README.txt": {
+      "sha256": "0bb583675cd136e4e0f1836e28018702077293bd0531dce397c89512274b089e",
+      "size": 18738
+    },
+    "SHA256SUMS": {
+      "sha256": "294baacf9bb51ab795d2a1e28f3404cbc947bc5073576a091e1f245603471cd0",
+      "size": 770
+    },
+    "create_fortiaigate_gpu_aws.sh": {
+      "sha256": "dcf35b9dbc7effb6d839d36a5e329c93662baa6092d25c70c7a7cf9e20fd0b13",
+      "size": 192440
+    },
+    "destroy_fortiaigate_gpu_aws.sh": {
+      "sha256": "c6099465a1e2fb6dbdd05377669634ca3df4aeb1d8ccf36c7a3dac81e668f49c",
+      "size": 19366
+    },
+    "fortiaigate_gpu_aws_launcher.sh": {
+      "sha256": "1e2ff641ee09f5398b7c4091fd4ad0dd655e62caede982e7bb45e584e04fb651",
+      "size": 9307
+    },
+    "required-fortinet-files.txt": {
+      "sha256": "62fa66e168c8d0576973b19fc95f06ae91f0e525c79b504f57556de0ed1ef9c1",
+      "size": 865
+    },
+    "user_data/prepare_fortiaigate_cpu.sh": {
+      "sha256": "35832d0f16994ed16379d378f664b31743288ff48c06ec82b1a1324e6f38559b",
+      "size": 14204
+    },
+    "user_data/prepare_fortiaigate_gpu.sh": {
+      "sha256": "0e8fa6c1837d3eeb2dbdeb6b53716258d4c44771dc0dc7e320a8f2f307f09156",
+      "size": 31472
+    }
+  },
+  "schema_version": 1,
+  "version": "2026-12-17.2"
+}
