@@ -6,10 +6,10 @@
       "size": 14235
     },
     "FortiAIGate_GPU_CloudFormation.json": {
-      "sha256": "7b17c3574d83491fa54bc5d05a520b3ccdc4f0d5f491a19315e66d11a901de30",
-      "size": 80637
+      "sha256": "8f303ba97bc6f6a30bdefa9cd247cc1f8c2ec62c648004eb9afee8b03cff058f",
+      "size": 80583
     }
   },
   "schema_version": 1,
-  "version": "2026-12-17.2"
+  "version": "2026-12-17.3"
 }

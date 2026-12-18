@@ -1,0 +1,15 @@
+{
+  "edition": "gpu-cfn",
+  "files": {
+    "FortiAIGate_GPU_AutoCleanup.json": {
+      "sha256": "0564c22428f683c5f538f670e8c33095150fe5c9a5ce9d55e94397d66a7b25e6",
+      "size": 14235
+    },
+    "FortiAIGate_GPU_CloudFormation.json": {
+      "sha256": "8f303ba97bc6f6a30bdefa9cd247cc1f8c2ec62c648004eb9afee8b03cff058f",
+      "size": 80583
+    }
+  },
+  "schema_version": 1,
+  "version": "2026-12-17.3"
+}

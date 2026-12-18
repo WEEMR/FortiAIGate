@@ -1,0 +1,1696 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "FortiAIGate 8.0.2 GPU in us-east-1. One billable g6e.2xlarge, 500 GiB gp3, Elastic IP and a temporary targeted capacity reservation. Deletion scheduled after 8 hours. Keep rollback enabled and termination protection off. Leave the execution role blank.",
+  "Outputs": {
+    "AvailabilityZone": {
+      "Value": {
+        "Fn::GetAtt": [
+          "CapacityReservation",
+          "AvailabilityZone"
+        ]
+      }
+    },
+    "BudgetCleanupRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BudgetCleanupRole",
+          "Arn"
+        ]
+      }
+    },
+    "BudgetDeleteSchedule": {
+      "Value": {
+        "Fn::Sub": "${AWS::StackName}-expire"
+      }
+    },
+    "BudgetFunctionArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BudgetFunction",
+          "Arn"
+        ]
+      }
+    },
+    "BudgetScheduleRoleArn": {
+      "Value": {
+        "Fn::GetAtt": [
+          "BudgetSchedulerRole",
+          "Arn"
+        ]
+      }
+    },
+    "CapacityLogGroup": {
+      "Value": {
+        "Fn::Sub": "/aws/lambda/${AWS::StackName}-capacity"
+      }
+    },
+    "CapacityReservationId": {
+      "Value": {
+        "Ref": "CapacityReservation"
+      }
+    },
+    "Cleanup": {
+      "Value": "After DELETE_COMPLETE the shared service checks every 5 minutes and removes the original cleanup role. Verify removal in IAM."
+    },
+    "DeleteAtUTC": {
+      "Value": {
+        "Fn::GetAtt": [
+          "LabConfig",
+          "DeleteAt"
+        ]
+      }
+    },
+    "ElasticIpAllocationId": {
+      "Value": {
+        "Fn::GetAtt": [
+          "ElasticIp",
+          "AllocationId"
+        ]
+      }
+    },
+    "HttpsURL": {
+      "Value": {
+        "Fn::Join": [
+          "",
+          [
+            "https://",
+            {
+              "Ref": "ElasticIp"
+            },
+            "/ui"
+          ]
+        ]
+      }
+    },
+    "InstanceId": {
+      "Value": {
+        "Ref": "Instance"
+      }
+    },
+    "InstanceType": {
+      "Value": "g6e.2xlarge"
+    },
+    "NextStep": {
+      "Value": "Run sudo fortiaigate-prep-status in Session Manager until GPU ready, then fortiaigate-install as your normal user."
+    },
+    "PreparationVersion": {
+      "Value": "2026-12-17.2"
+    },
+    "PrivateIPv4": {
+      "Value": {
+        "Fn::GetAtt": [
+          "Instance",
+          "PrivateIp"
+        ]
+      }
+    },
+    "PublicIPv4": {
+      "Value": {
+        "Ref": "ElasticIp"
+      }
+    },
+    "ReleaseBucket": {
+      "Value": "wrady-fortiaigate-lab"
+    },
+    "ReleasePrefix": {
+      "Value": "FortiAIGate_8.0.2_GPU"
+    },
+    "RoleName": {
+      "Value": {
+        "Ref": "Role"
+      }
+    },
+    "SessionManager": {
+      "Value": {
+        "Fn::Sub": "https://us-east-1.console.aws.amazon.com/systems-manager/session-manager/${Instance}?region=us-east-1"
+      }
+    },
+    "VpcId": {
+      "Value": {
+        "Ref": "Vpc"
+      }
+    }
+  },
+  "Parameters": {
+    "ManagementIPv4": {
+      "AllowedPattern": "(?:[0-9]{1,3}\\.){3}[0-9]{1,3}/32",
+      "Description": "Your public IPv4 address with /32 for HTTPS. No SSH access.",
+      "Type": "String"
+    },
+    "Username": {
+      "AllowedPattern": "[A-Za-z][A-Za-z0-9]{0,23}",
+      "Description": "Stack name must be FortiAIGate-GPU- followed by this username in lowercase.",
+      "Type": "String"
+    }
+  },
+  "Resources": {
+    "BudgetCleanupRole": {
+      "DeletionPolicy": "RetainExceptOnCreate",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "cloudformation.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "ec2:Describe*"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:Region": {
+                        "Ref": "AWS::Region"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "ec2:TerminateInstances",
+                    "ec2:DeleteVpc",
+                    "ec2:DeleteSubnet",
+                    "ec2:DeleteInternetGateway",
+                    "ec2:DetachInternetGateway",
+                    "ec2:DeleteRouteTable",
+                    "ec2:DeleteRoute",
+                    "ec2:DeleteSecurityGroup",
+                    "ec2:RevokeSecurityGroupIngress",
+                    "ec2:RevokeSecurityGroupEgress"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:internet-gateway/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:route-table/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*"
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "ec2:DisassociateRouteTable"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:Region": {
+                        "Ref": "AWS::Region"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:GetRolePolicy",
+                    "iam:ListRolePolicies",
+                    "iam:ListAttachedRolePolicies",
+                    "iam:ListInstanceProfilesForRole",
+                    "iam:ListRoleTags",
+                    "iam:DeleteRolePolicy",
+                    "iam:DetachRolePolicy",
+                    "iam:DeleteRole"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Username}_FortiAIGate_GPU_SSMRole"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Username}_FortiAIGate_GPU_LifecycleRole"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Username}_FortiAIGate_GPU_SchedulerRole"
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "iam:GetInstanceProfile",
+                    "iam:RemoveRoleFromInstanceProfile",
+                    "iam:DeleteInstanceProfile"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/${Username}_FortiAIGate_GPU_SSMProfile"
+                  }
+                },
+                {
+                  "Action": [
+                    "ec2:TerminateInstances",
+                    "ec2:DeleteSecurityGroup",
+                    "ec2:RevokeSecurityGroupIngress",
+                    "ec2:RevokeSecurityGroupEgress"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/DeploymentGuide": "FortiAIGate-Ollama-AWS-v1",
+                      "ec2:ResourceTag/FortiAIGateVpcId": {
+                        "Ref": "Vpc"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*"
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:GetRolePolicy",
+                    "iam:ListRolePolicies",
+                    "iam:ListAttachedRolePolicies",
+                    "iam:ListInstanceProfilesForRole",
+                    "iam:ListRoleTags",
+                    "iam:DeleteRolePolicy",
+                    "iam:DetachRolePolicy",
+                    "iam:DeleteRole"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/Ollama-Lab-*-${Vpc}-Role"
+                  }
+                },
+                {
+                  "Action": [
+                    "iam:GetInstanceProfile",
+                    "iam:RemoveRoleFromInstanceProfile",
+                    "iam:DeleteInstanceProfile"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/Ollama-Lab-*-${Vpc}-Profile"
+                  }
+                },
+                {
+                  "Action": [
+                    "lambda:GetFunction",
+                    "lambda:GetFunctionConfiguration",
+                    "lambda:ListTags",
+                    "lambda:DeleteFunction"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-lifecycle"
+                  }
+                },
+                {
+                  "Action": [
+                    "scheduler:GetSchedule",
+                    "scheduler:DeleteSchedule"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/${AWS::StackName}-expire"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/${AWS::StackName}-watchdog"
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "logs:DescribeLogGroups"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "logs:DeleteLogGroup",
+                    "logs:ListTagsForResource"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-lifecycle"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-lifecycle:*"
+                    }
+                  ]
+                },
+                {
+                  "Action": "ec2:DisassociateAddress",
+                  "Condition": {
+                    "ArnEquals": {
+                      "ec2:Vpc": {
+                        "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${Vpc}"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "ec2:DisassociateAddress",
+                    "ec2:ReleaseAddress"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "ec2:DisassociateAddress",
+                    "ec2:ReleaseAddress"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/DeploymentGuide": "FortiAIGate-Ollama-AWS-v1",
+                      "ec2:ResourceTag/FortiAIGateVpcId": {
+                        "Ref": "Vpc"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:elastic-ip/*"
+                  }
+                },
+                {
+                  "Action": "ec2:DeleteLaunchTemplate",
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:ResourceTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "lambda:InvokeFunction",
+                    "lambda:GetFunction",
+                    "lambda:GetFunctionConfiguration",
+                    "lambda:ListTags",
+                    "lambda:DeleteFunction"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-capacity"
+                  }
+                },
+                {
+                  "Action": [
+                    "iam:GetRole",
+                    "iam:GetRolePolicy",
+                    "iam:ListRolePolicies",
+                    "iam:ListAttachedRolePolicies",
+                    "iam:ListInstanceProfilesForRole",
+                    "iam:ListRoleTags",
+                    "iam:DeleteRolePolicy",
+                    "iam:DetachRolePolicy",
+                    "iam:DeleteRole"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${Username}_FortiAIGate_GPU_CapacityRole"
+                  }
+                },
+                {
+                  "Action": [
+                    "logs:DeleteLogGroup",
+                    "logs:ListTagsForResource"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-capacity"
+                    },
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-capacity:*"
+                    }
+                  ]
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "DeleteOnlyThisLab"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_CleanupRole"
+        },
+        "Tags": [
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          },
+          {
+            "Key": "UserPrefix",
+            "Value": {
+              "Fn::Select": [
+                2,
+                {
+                  "Fn::Split": [
+                    "-",
+                    {
+                      "Ref": "AWS::StackName"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "Key": "BudgetVersion",
+            "Value": "8h-delete-v2"
+          },
+          {
+            "Key": "BudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "ConsoleCleanup",
+            "Value": "v1"
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Role",
+      "UpdateReplacePolicy": "Retain"
+    },
+    "BudgetDeleteSchedule": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "GroupName": "default",
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-expire"
+        },
+        "ScheduleExpression": {
+          "Fn::GetAtt": [
+            "LabConfig",
+            "Schedule"
+          ]
+        },
+        "ScheduleExpressionTimezone": "UTC",
+        "State": "ENABLED",
+        "Target": {
+          "Arn": {
+            "Fn::GetAtt": [
+              "BudgetFunction",
+              "Arn"
+            ]
+          },
+          "Input": "{\"action\": \"expire\"}",
+          "RetryPolicy": {
+            "MaximumEventAgeInSeconds": 3600,
+            "MaximumRetryAttempts": 3
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "BudgetSchedulerRole",
+              "Arn"
+            ]
+          }
+        }
+      },
+      "Type": "AWS::Scheduler::Schedule"
+    },
+    "BudgetFunction": {
+      "DependsOn": [
+        "BudgetLogs"
+      ],
+      "Properties": {
+        "Code": {
+          "ZipFile": "import boto3,datetime,os,re\nec2=boto3.client(\"ec2\")\ncfn=boto3.client(\"cloudformation\")\nscheduler=boto3.client(\"scheduler\")\ndef deadline(name):\n    item=scheduler.get_schedule(Name=name,GroupName=\"default\")\n    expression=item[\"ScheduleExpression\"]\n    if item.get(\"State\")!=\"ENABLED\" or not expression.startswith(\"at(\") or not expression.endswith(\")\"):\n        raise RuntimeError(\"Lifecycle schedule is not an enabled UTC deadline\")\n    if item.get(\"ScheduleExpressionTimezone\",\"UTC\")!=\"UTC\": raise RuntimeError(\"Invalid schedule timezone\")\n    return datetime.datetime.fromisoformat(expression[3:-1]).replace(tzinfo=datetime.timezone.utc)\ndef linked_ollama(stack):\n    # Use service-owned stack tags and validate each returned stack again.\n    outputs={o[\"OutputKey\"]:o[\"OutputValue\"] for o in stack.get(\"Outputs\",[])}\n    vpc_id=os.environ.get(\"VPC_ID\") or outputs.get(\"VpcId\")\n    if not vpc_id:\n        row=cfn.describe_stack_resource(StackName=stack[\"StackId\"],LogicalResourceId=\"Vpc\")[\"StackResourceDetail\"]\n        vpc_id=row.get(\"PhysicalResourceId\",\"\")\n    if not re.fullmatch(r\"vpc-(?:[0-9a-f]{8}|[0-9a-f]{17})\",vpc_id):\n        raise RuntimeError(\"Cannot establish parent VPC for linked Ollama cleanup\")\n    # Read CloudFormation directly. A secondary tag index can briefly omit a new\n    # child and would let the parent delete its own watchdog before VPC failure.\n    request={}\n    candidates=[]\n    for _ in range(100):\n        page=cfn.describe_stacks(**request)\n        for child in page.get(\"Stacks\",[]):\n            tags={t[\"Key\"]:t[\"Value\"] for t in child.get(\"Tags\",[])}\n            if (tags.get(\"DeploymentGuide\")==\"FortiAIGate-Ollama-AWS-v1\"\n                    and tags.get(\"FortiAIGateVpcId\")==vpc_id\n                    and child.get(\"StackStatus\")!=\"DELETE_COMPLETE\"):\n                candidates.append(child)\n        token=page.get(\"NextToken\")\n        if not token: break\n        request[\"NextToken\"]=token\n    else: raise RuntimeError(\"Linked Ollama inventory exceeded pagination limit\")\n    gateway=outputs.get(\"InstanceId\")\n    if candidates and not gateway:\n        row=cfn.describe_stack_resource(StackName=stack[\"StackId\"],LogicalResourceId=\"Instance\")[\"StackResourceDetail\"]\n        gateway=row.get(\"PhysicalResourceId\",\"\")\n    parent_arn=stack[\"StackId\"].split(\":\",5)\n    found=[]\n    for child in candidates:\n        arn=child[\"StackId\"]\n        parts=arn.split(\":\",5)\n        if len(parts)!=6 or parts[0:5]!=parent_arn[0:5] or not parts[5].startswith(\"stack/Ollama-Lab-\"):\n            raise RuntimeError(\"Linked Ollama stack account/region/name could not be verified\")\n        tags={t[\"Key\"]:t[\"Value\"] for t in child.get(\"Tags\",[])}\n        prefix=tags.get(\"UserPrefix\",\"\")\n        if (child[\"StackId\"]!=arn or not re.fullmatch(r\"[a-z][a-z0-9]{0,23}\",prefix)\n                or child[\"StackName\"]!=\"Ollama-Lab-\"+prefix\n                or parts[5].split(\"/\")[1]!=child[\"StackName\"]\n                or tags.get(\"DeploymentGuide\")!=\"FortiAIGate-Ollama-AWS-v1\"\n                or tags.get(\"FortiAIGateVpcId\")!=vpc_id\n                or not gateway or tags.get(\"FortiAIGateInstanceId\")!=gateway):\n            raise RuntimeError(\"Linked Ollama stack ownership changed; parent deletion stopped\")\n        found.append(child)\n    return found\n\ndef delete_linked_ollama(stack):\n    children=linked_ollama(stack)\n    for child in children:\n        state=child[\"StackStatus\"]\n        if state==\"DELETE_FAILED\":\n            raise RuntimeError(\"Linked Ollama deletion failed; use the current manual Destroy launcher\")\n        if state==\"DELETE_IN_PROGRESS\": continue\n        if state.endswith(\"_IN_PROGRESS\"):\n            raise RuntimeError(\"Linked Ollama stack is busy; parent deletion deferred\")\n        cfn.delete_stack(StackName=child[\"StackId\"],RoleARN=os.environ[\"CLEANUP_ROLE_ARN\"])\n    # No polling within the Lambda. The existing watchdog retries after deletion.\n    return not children\n\ndef handler(event,context,now=None):\n    if event.get(\"action\") not in (\"stop\",\"expire\",\"check\"): raise RuntimeError(\"Unknown lifecycle action\")\n    stack_id=os.environ[\"STACK_ID\"]\n    stack=cfn.describe_stacks(StackName=stack_id)[\"Stacks\"][0]\n    stack_tags={t[\"Key\"]:t[\"Value\"] for t in stack.get(\"Tags\",[])}\n    username=os.environ[\"LAB_USERNAME\"]\n    params={p[\"ParameterKey\"]:p.get(\"ParameterValue\") for p in stack.get(\"Parameters\",[])}\n    if (stack[\"StackId\"]!=stack_id or stack[\"StackName\"]!=\"FortiAIGate-GPU-\"+username.lower()\n        or params.get(\"Username\")!=username or stack_tags.get(\"UserPrefix\",username.lower())!=username.lower()\n        or stack_tags.get(\"DeploymentGuide\",\"FortiAIGate-GPU-AWS-v1\")!=\"FortiAIGate-GPU-AWS-v1\"):\n        raise RuntimeError(\"Stack ownership changed; no action performed\")\n    if stack[\"StackStatus\"] in (\"DELETE_IN_PROGRESS\",\"DELETE_COMPLETE\"):\n        return {\"status\":\"lab already deleting\"}\n    # Queued events and the watchdog always re-read the authoritative expiry.\n    # Even an old queued \"stop\" event can never stop a VM under this controller.\n    delete_at=deadline(os.environ[\"DELETE_SCHEDULE\"])\n    now=now or datetime.datetime.now(datetime.timezone.utc)\n    if now<delete_at:\n        return {\"status\":\"deletion deadline not reached; no action\"}\n    if not delete_linked_ollama(stack):\n        return {\"status\":\"linked Ollama deletion pending; parent retained until next watchdog\"}\n    cfn.delete_stack(StackName=stack_id,RoleARN=os.environ[\"CLEANUP_ROLE_ARN\"])\n    return {\"status\":\"complete lab stack deletion requested\"}\n"
+        },
+        "Environment": {
+          "Variables": {
+            "CLEANUP_ROLE_ARN": {
+              "Fn::GetAtt": [
+                "BudgetCleanupRole",
+                "Arn"
+              ]
+            },
+            "DELETE_SCHEDULE": {
+              "Fn::Sub": "${AWS::StackName}-expire"
+            },
+            "EXPECTED_INSTANCE_TYPE": "g6e.2xlarge",
+            "LAB_USERNAME": {
+              "Ref": "Username"
+            },
+            "STACK_ID": {
+              "Ref": "AWS::StackId"
+            },
+            "VPC_ID": {
+              "Ref": "Vpc"
+            }
+          }
+        },
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-lifecycle"
+        },
+        "Handler": "index.handler",
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "BudgetRole",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.13",
+        "Timeout": 60
+      },
+      "Type": "AWS::Lambda::Function"
+    },
+    "BudgetLogs": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-lifecycle"
+        },
+        "RetentionInDays": 1
+      },
+      "Type": "AWS::Logs::LogGroup"
+    },
+    "BudgetRole": {
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "cloudformation:DescribeStacks",
+                    "cloudformation:DescribeStackResource",
+                    "cloudformation:DeleteStack"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Ref": "AWS::StackId"
+                  }
+                },
+                {
+                  "Action": [
+                    "cloudformation:DescribeStacks",
+                    "cloudformation:ListStacks"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": [
+                    "cloudformation:DeleteStack"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/DeploymentGuide": "FortiAIGate-Ollama-AWS-v1",
+                      "aws:ResourceTag/FortiAIGateVpcId": {
+                        "Ref": "Vpc"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/Ollama-Lab-*/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "scheduler:GetSchedule"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": [
+                    {
+                      "Fn::Sub": "arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/${AWS::StackName}-expire"
+                    }
+                  ]
+                },
+                {
+                  "Action": [
+                    "iam:PassRole"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "iam:PassedToService": "cloudformation.amazonaws.com"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "BudgetCleanupRole",
+                      "Arn"
+                    ]
+                  }
+                },
+                {
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-lifecycle:*"
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "ManageOnlyThisGPU"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_LifecycleRole"
+        }
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "BudgetSchedulerRole": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Condition": {
+                "StringEquals": {
+                  "aws:SourceAccount": {
+                    "Ref": "AWS::AccountId"
+                  }
+                }
+              },
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "scheduler.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "lambda:InvokeFunction",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::GetAtt": [
+                      "BudgetFunction",
+                      "Arn"
+                    ]
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "InvokeOnlyThisController"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_SchedulerRole"
+        }
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "BudgetWatchdogSchedule": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "FlexibleTimeWindow": {
+          "Mode": "OFF"
+        },
+        "GroupName": "default",
+        "Name": {
+          "Fn::Sub": "${AWS::StackName}-watchdog"
+        },
+        "ScheduleExpression": "rate(5 minutes)",
+        "State": "ENABLED",
+        "Target": {
+          "Arn": {
+            "Fn::GetAtt": [
+              "BudgetFunction",
+              "Arn"
+            ]
+          },
+          "Input": "{\"action\": \"check\"}",
+          "RetryPolicy": {
+            "MaximumEventAgeInSeconds": 300,
+            "MaximumRetryAttempts": 2
+          },
+          "RoleArn": {
+            "Fn::GetAtt": [
+              "BudgetSchedulerRole",
+              "Arn"
+            ]
+          }
+        }
+      },
+      "Type": "AWS::Scheduler::Schedule"
+    },
+    "CapacityFunction": {
+      "DependsOn": [
+        "BudgetCleanupRole",
+        "CapacityLogs"
+      ],
+      "Properties": {
+        "Code": {
+          "ZipFile": "import boto3,datetime,hashlib,json,os,re,time,urllib.request\nfrom botocore.config import Config\ndef client(attempts):\n    return boto3.client(\"ec2\",config=Config(connect_timeout=5,read_timeout=20,retries={\"mode\":\"standard\",\"total_max_attempts\":attempts}))\nec2=client(3)\n# EC2 capacity errors can carry HTTP 500, which the SDK otherwise retries.\n# Reserve once per AZ; retain bounded, same-token retries only for transients.\nallocator=client(1)\nMARKER=\"FortiAIGate-GPU-AWS-v1\"\nLOGICAL=\"CapacityReservation\"\nTERMINAL=(\"cancelled\",\"expired\",\"failed\")\nCAPACITY_ERRORS=(\"InsufficientInstanceCapacity\",\"InsufficientCapacity\")\nTRANSIENT_ERRORS=(\"RequestTimeout\",\"RequestTimeoutException\",\"PriorRequestNotComplete\",\n    \"RequestLimitExceeded\",\"Throttling\",\"ThrottlingException\",\"ThrottledException\",\n    \"RequestThrottled\",\"RequestThrottledException\",\"TooManyRequestsException\",\n    \"EC2ThrottledException\",\"InternalError\",\"InternalFailure\",\"InternalServerError\",\n    \"InternalServerException\",\"ServiceUnavailable\",\"ServiceUnavailableException\",\n    \"Unavailable\",\"ConnectTimeoutError\",\"ReadTimeoutError\",\"EndpointConnectionError\",\n    \"ConnectionClosedError\",\"HTTPClientError\",\"ConnectionError\",\"TimeoutError\")\nAPPROVED_TYPES=(\"g6e.2xlarge\",\"g6e.4xlarge\")\n\ndef code(error):\n    return (getattr(error,\"response\",None) or {}).get(\"Error\",{}).get(\"Code\",type(error).__name__)\n\ndef transient(error):\n    name=code(error)\n    if name in CAPACITY_ERRORS or name.startswith((\"Unauthorized\",\"AccessDenied\",\"Auth\",\"Invalid\",\n        \"Validation\",\"Unsupported\",\"Max\",\"Vcpu\",\"InstanceLimit\",\"ResourceLimit\",\"LimitExceeded\",\"CapacityReservationLimit\",\n        \"OptInRequired\",\"Signature\",\"RequestExpired\")): return False\n    return name in TRANSIENT_ERRORS or (getattr(error,\"response\",None) or {}).get(\"ResponseMetadata\",{}).get(\"HTTPStatusCode\") in (500,502,503,504)\n\ndef deadline(context):\n    if context is not None and context.get_remaining_time_in_millis()<120000:\n        raise RuntimeError(\"Capacity operation deadline reached\")\n\ndef note(message):\n    print(\"CAPACITY \"+message,flush=True)\n\ndef respond(event,status,physical,data=None,reason=\"\"):\n    payload=json.dumps({\"Status\":status,\"Reason\":reason or \"Capacity operation complete\",\n        \"PhysicalResourceId\":physical,\"StackId\":event[\"StackId\"],\"RequestId\":event[\"RequestId\"],\n        \"LogicalResourceId\":event[\"LogicalResourceId\"],\"NoEcho\":False,\"Data\":data or {}}).encode()\n    request=urllib.request.Request(event[\"ResponseURL\"],data=payload,method=\"PUT\",\n        headers={\"content-type\":\"\",\"content-length\":str(len(payload))})\n    # Never print the event or the signed CloudFormation ResponseURL.\n    with urllib.request.urlopen(request,timeout=20) as response: response.read()\n\ndef attempt_of(event):\n    value=\"|\".join((event[\"StackId\"],event[\"LogicalResourceId\"],event[\"RequestId\"]))\n    return hashlib.sha256(value.encode()).hexdigest()[:32]\n\ndef tags_of(row):\n    return {t[\"Key\"]:t[\"Value\"] for t in row.get(\"Tags\",[])}\n\ndef validate(row,p,attempt=None):\n    tags=tags_of(row)\n    if (not re.fullmatch(r\"cr-[0-9a-f]{17}\",row.get(\"CapacityReservationId\",\"\"))\n        or tags.get(\"DeploymentGuide\")!=MARKER\n        or tags.get(\"FortiAIGateBudgetStack\")!=os.environ[\"STACK_ID\"]\n        or tags.get(\"BudgetStack\")!=os.environ[\"STACK_ID\"]\n        or tags.get(\"CapacityLogicalId\")!=LOGICAL\n        or not re.fullmatch(r\"[0-9a-f]{32}\",tags.get(\"CapacityAttempt\",\"\"))\n        or (attempt is not None and tags.get(\"CapacityAttempt\")!=attempt)\n        or row.get(\"InstanceType\")!=p[\"InstanceType\"]\n        or row.get(\"InstancePlatform\")!=\"Linux/UNIX\"\n        or row.get(\"Tenancy\")!=\"default\" or row.get(\"InstanceMatchCriteria\")!=\"targeted\"\n        or row.get(\"TotalInstanceCount\")!=1\n        or row.get(\"AvailabilityZone\") not in p[\"AvailabilityZones\"]):\n        raise RuntimeError(\"Reservation ownership/configuration mismatch\")\n    return row\n\ndef inventory(p,attempt=None):\n    filters=[{\"Name\":\"tag:\"+k,\"Values\":[v]} for k,v in {\n        \"FortiAIGateBudgetStack\":os.environ[\"STACK_ID\"],\"CapacityLogicalId\":LOGICAL}.items()]\n    if attempt is not None: filters.append({\"Name\":\"tag:CapacityAttempt\",\"Values\":[attempt]})\n    request={\"Filters\":filters}\n    rows=[]\n    for _ in range(20):\n        page=ec2.describe_capacity_reservations(**request)\n        rows.extend(validate(row,p,attempt) for row in page.get(\"CapacityReservations\",[]))\n        token=page.get(\"NextToken\")\n        if not token: return rows\n        request[\"NextToken\"]=token\n    raise RuntimeError(\"Reservation inventory pagination limit\")\n\ndef get_owned(reservation_id,p):\n    if not re.fullmatch(r\"cr-[0-9a-f]{17}\",reservation_id or \"\"):\n        raise RuntimeError(\"Invalid reservation ID\")\n    try:\n        rows=ec2.describe_capacity_reservations(CapacityReservationIds=[reservation_id]).get(\"CapacityReservations\",[])\n    except Exception as error:\n        if code(error)==\"InvalidCapacityReservationId.NotFound\": return None\n        raise\n    if not rows: return None\n    if len(rows)!=1: raise RuntimeError(\"Multiple reservations returned\")\n    if rows[0].get(\"CapacityReservationId\")!=reservation_id: raise RuntimeError(\"Reservation identity changed\")\n    return validate(rows[0],p)\n\ndef cancel(row,p):\n    row=validate(row,p)\n    if row.get(\"State\") in TERMINAL: return\n    reservation_id=row[\"CapacityReservationId\"]\n    try:\n        result=ec2.cancel_capacity_reservation(CapacityReservationId=reservation_id)\n        if not result.get(\"Return\",False): raise RuntimeError(\"Reservation cancellation unconfirmed\")\n    except Exception as error:\n        # Resolve an ambiguous response with a read. Never cancel an unowned ID.\n        current=get_owned(reservation_id,p)\n        if current is not None and current.get(\"State\") not in TERMINAL: raise error\n    note(\"released reservation \"+reservation_id)\n\ndef cleanup(p,reservation_id=None,attempt=None):\n    if reservation_id and reservation_id.startswith(\"cr-\"):\n        row=get_owned(reservation_id,p)\n        if row is not None: cancel(row,p)\n    else:\n        for row in inventory(p,attempt): cancel(row,p)\n\ndef result(row):\n    return row[\"CapacityReservationId\"],{\"CapacityReservationId\":row[\"CapacityReservationId\"],\n        \"AvailabilityZone\":row[\"AvailabilityZone\"]}\n\ndef active(row,p,context):\n    if row.get(\"State\")==\"active\": return row\n    # AWS documents that state can take up to five minutes to reflect.\n    # Leave time for cancellation and the CloudFormation response.\n    for _ in range(150):\n        deadline(context)\n        time.sleep(2)\n        row=get_owned(row[\"CapacityReservationId\"],p)\n        if row is None: raise RuntimeError(\"Reservation disappeared\")\n        if row.get(\"State\")==\"active\": return row\n        if row.get(\"State\") in TERMINAL: break\n    raise RuntimeError(\"Reservation did not become active\")\n\ndef recorded(p,attempt,zone=None):\n    rows=[row for row in inventory(p,attempt) if row.get(\"State\")!=\"failed\"]\n    if len(rows)>1: raise RuntimeError(\"Multiple reservations for one request\")\n    if not rows: return None\n    if zone and rows[0][\"AvailabilityZone\"]!=zone:\n        raise RuntimeError(\"Reservation zone changed\")\n    return rows[0]\n\ndef request_capacity(request,p,attempt,context):\n    for number in range(1,4):\n        deadline(context)\n        try:\n            return allocator.create_capacity_reservation(**request)\n        except Exception as error:\n            if code(error) in CAPACITY_ERRORS:\n                if number>1:\n                    # An earlier ambiguous response could still become visible.\n                    # Never label a mixed failure as verified all-AZ exhaustion.\n                    raise RuntimeError(\"Capacity response followed a transient error\") from error\n                raise\n            if not transient(error) or number==3: raise\n            row=recorded(p,attempt,request[\"AvailabilityZone\"])\n            if row: return {\"CapacityReservation\":row}\n            note(\"transient \"+code(error)+\" in \"+request[\"AvailabilityZone\"]+\n                \"; retrying the same request (\"+str(number+1)+\"/3)\")\n            time.sleep(2**(number-1))\n\ndef choose(event,p,context=None):\n    attempt=attempt_of(event)\n    row=recorded(p,attempt)\n    if row:\n        # Duplicate delivery may occur after the release resource already ran.\n        # Return the same identity, never allocate another reservation.\n        note(\"reusing recorded result in \"+row[\"AvailabilityZone\"])\n        if row.get(\"State\") not in TERMINAL: row=active(row,p,context)\n        return result(row)\n    expires=datetime.datetime.fromisoformat(p[\"ExpiresAt\"].replace(\"Z\",\"+00:00\"))\n    now=datetime.datetime.now(datetime.timezone.utc)\n    if not now+datetime.timedelta(minutes=2)<expires<=now+datetime.timedelta(minutes=21):\n        raise RuntimeError(\"Capacity deadline invalid/expired; rerun Create\")\n    tags={\"Name\":p[\"DisplayPrefix\"]+\"_FortiAIGate_GPU_Capacity\", \"DeploymentGuide\":MARKER,\n        \"FortiAIGateBudgetStack\":event[\"StackId\"],\"BudgetStack\":event[\"StackId\"],\n        \"CapacityLogicalId\":LOGICAL,\"CapacityAttempt\":attempt}\n    capacity_failures=[]\n    for index,zone in enumerate(p[\"AvailabilityZones\"],1):\n        note(\"trying \"+zone+\" (\"+str(index)+\"/\"+str(len(p[\"AvailabilityZones\"]))+\") for \"+p[\"InstanceType\"])\n        token=hashlib.sha256((attempt+\"|\"+zone).encode()).hexdigest()\n        try:\n            response=request_capacity(dict(AvailabilityZone=zone,\n                InstanceType=p[\"InstanceType\"],InstancePlatform=\"Linux/UNIX\",InstanceCount=1,\n                InstanceMatchCriteria=\"targeted\",Tenancy=\"default\",ClientToken=token,\n                EndDateType=\"limited\",EndDate=expires,\n                TagSpecifications=[{\"ResourceType\":\"capacity-reservation\",\"Tags\":[{\"Key\":k,\"Value\":v} for k,v in tags.items()]}]),p,attempt,context)\n            row=validate(response[\"CapacityReservation\"],p,attempt)\n        except Exception as error:\n            # A timeout may have succeeded server-side. Reconcile first and\n            # never move to another AZ after an ambiguous or permission error.\n            row=recorded(p,attempt,zone)\n            if row is None:\n                if code(error) in CAPACITY_ERRORS:\n                    capacity_failures.append(zone)\n                    note(\"unavailable in \"+zone+\" (\"+code(error)+\")\")\n                    continue\n                raise RuntimeError(\"Reservation request stopped (\"+code(error)+\"); no further zones attempted\") from error\n        row=active(row,p,context)\n        note(\"reserved one GPU in \"+zone+\"; creating the fixed-address VM\")\n        return result(row)\n    if capacity_failures==p[\"AvailabilityZones\"]:\n        raise RuntimeError(\"CAPACITY_EXHAUSTED: No offered zone had reservable \"+p[\"InstanceType\"]+\" capacity\")\n    raise RuntimeError(\"Capacity result unverified\")\n\ndef release(p,context=None):\n    reservation_id=p[\"ReservationId\"]\n    for _ in range(60):\n        deadline(context)\n        row=get_owned(reservation_id,p)\n        if row is None:\n            time.sleep(2)\n            continue\n        try: pages=ec2.describe_instances(InstanceIds=[p[\"InstanceId\"]]).get(\"Reservations\",[])\n        except Exception as error:\n            if code(error)!=\"InvalidInstanceID.NotFound\": raise\n            pages=[]\n        instances=[item for page in pages for item in page.get(\"Instances\",[])]\n        if len(instances)>1: raise RuntimeError(\"Multiple lab instances returned\")\n        if not instances:\n            time.sleep(2)\n            continue\n        instance=instances[0]\n        tags=tags_of(instance)\n        target=instance.get(\"CapacityReservationSpecification\",{}).get(\"CapacityReservationTarget\",{}).get(\"CapacityReservationId\")\n        comparisons=[(instance.get(\"InstanceId\"),p[\"InstanceId\"]),\n            (instance.get(\"VpcId\"),p[\"VpcId\"]),(instance.get(\"SubnetId\"),p[\"SubnetId\"]),\n            (instance.get(\"PrivateIpAddress\"),p[\"PrivateIpAddress\"]),(instance.get(\"InstanceType\"),p[\"InstanceType\"]),\n            (instance.get(\"Placement\",{}).get(\"AvailabilityZone\"),row[\"AvailabilityZone\"]),\n            (tags.get(\"BudgetStack\"),os.environ[\"STACK_ID\"]),(tags.get(\"FortiAIGateBudgetStack\"),os.environ[\"STACK_ID\"]),\n            (tags.get(\"BudgetVersion\"),\"8h-delete-v2\"),(target,reservation_id)]\n        if row.get(\"State\") not in TERMINAL: comparisons.append((instance.get(\"CapacityReservationId\"),reservation_id))\n        # Retry absent eventual-consistency fields; never retry conflicting IDs,\n        # ownership or addresses as if a different resource might become ours.\n        if any(actual not in (None,\"\") and actual!=expected for actual,expected in comparisons):\n            raise RuntimeError(\"Instance ownership/address mismatch\")\n        state=instance.get(\"State\",{}).get(\"Name\")\n        if state not in (None,\"pending\",\"running\"): raise RuntimeError(\"Instance stopped before capacity handoff\")\n        if state==\"running\" and all(actual==expected for actual,expected in comparisons): break\n        time.sleep(2)\n    else: raise RuntimeError(\"Instance identity unverified after two minutes\")\n    cancel(row,p)\n    note(\"GPU instance verified at \"+p[\"PrivateIpAddress\"]+\"; capacity hold released\")\n    return \"released-\"+reservation_id,{\"Released\":\"true\"}\n\ndef handler(event,context):\n    physical=event.get(\"PhysicalResourceId\") or \"capacity-request-\"+attempt_of(event)\n    p=event.get(\"ResourceProperties\",{})\n    selecting=event.get(\"ResourceType\")==\"Custom::FortiAIGateCapacity\"\n    releasing=event.get(\"ResourceType\")==\"Custom::FortiAIGateCapacityRelease\"\n    try:\n        if event.get(\"StackId\")!=os.environ[\"STACK_ID\"] or not (selecting or releasing):\n            raise RuntimeError(\"Invalid capacity callback owner/type\")\n        if (p.get(\"InstanceType\") not in APPROVED_TYPES or not p.get(\"AvailabilityZones\")\n            or len(p[\"AvailabilityZones\"])>16\n            or len(set(p[\"AvailabilityZones\"]))!=len(p[\"AvailabilityZones\"])\n            or any(not re.fullmatch(r\"us-east-1[a-z]\",zone) for zone in p[\"AvailabilityZones\"])):\n            raise RuntimeError(\"Invalid GPU allocation configuration\")\n        kind=event.get(\"RequestType\")\n        if kind==\"Delete\":\n            cleanup(p,physical if selecting else p.get(\"ReservationId\"))\n            respond(event,\"SUCCESS\",physical,reason=\"Owned capacity hold removed\")\n            return\n        if kind not in (\"Create\",\"Update\"): raise RuntimeError(\"Unsupported callback action\")\n        if kind==\"Update\":\n            old=dict(event.get(\"OldResourceProperties\",{})); new=dict(p)\n            old.pop(\"ServiceToken\",None); new.pop(\"ServiceToken\",None)\n            if old!=new: raise RuntimeError(\"Changed capacity configuration requires new lab\")\n            if selecting:\n                row=get_owned(physical,p)\n                if row is None: raise RuntimeError(\"Original reservation unverified\")\n                physical,data=result(row)\n            else: physical,data=release(p,context)\n        elif selecting: physical,data=choose(event,p,context)\n        else: physical,data=release(p,context)\n    except Exception as error:\n        reason=str(error) if isinstance(error,RuntimeError) else \"Capacity operation failed (\"+code(error)+\")\"\n        # A failed selector must release its own possibly successful API request.\n        if selecting and event.get(\"StackId\")==os.environ[\"STACK_ID\"] and event.get(\"RequestType\")==\"Create\":\n            try: cleanup(p,attempt=attempt_of(event))\n            except Exception as cleanup_error:\n                # Do not let the launcher's optional fallback interpret an\n                # unconfirmed cleanup as a clean all-zones capacity result.\n                reason=reason.removeprefix(\"CAPACITY_EXHAUSTED: \")\n                reason=\"Capacity cleanup not confirmed (\"+code(cleanup_error)+\"); bounded expiry remains; \"+reason\n        note(\"FAILED: \"+reason[:500])\n        respond(event,\"FAILED\",physical,reason=reason[:700])\n        return\n    # A response transport failure must not cancel a successfully handed-off\n    # reservation: a duplicate event reconciles the same tagged request.\n    respond(event,\"SUCCESS\",physical,data)\n\nAMI_PARAMETER = '/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id'\ndef missing_release_files(objects, release_prefix):\n    keys = {row[\"Key\"] for row in objects if row.get(\"Size\", 0) > 0}\n    missing = []\n    for component in (\"api\", \"webui\", \"llm-gateway\", \"logd\", \"license_manager\", \"guardrail\", \"guardrail-scanner\", \"custom-triton\", \"faig-models\", \"vllm-server\"):\n        base = release_prefix + \"/Images/FAIG_\" + component + \"-V8.0.2-build0055-FORTINET.tar\"\n        if base + \".gz\" in keys:\n            missing.append(base + \" (use original .tar only, remove .tar.gz)\")\n        elif base not in keys:\n            missing.append(base)\n    installer = release_prefix + \"/Installer/FAIG_deploy-docker-compose-cli-V8.0.2-build0055-FORTINET.tar.gz\"\n    if installer not in keys:\n        missing.append(installer)\n    return missing\n\n\"\"\"Appended to the reservation provider in the console template only.\"\"\"\nimport ipaddress\n\ncapacity_handler = handler\n\n\ndef lab_config(event):\n    props = event[\"ResourceProperties\"]\n    name = props[\"Username\"]\n    if not re.fullmatch(r\"[A-Za-z][A-Za-z0-9]{0,23}\", name):\n        raise RuntimeError(\"Invalid username\")\n    ip = ipaddress.IPv4Interface(props[\"ManagementIPv4\"])\n    if (str(ip) != props[\"ManagementIPv4\"] or ip.network.prefixlen != 32\n            or not ip.ip.is_global or ip.ip.is_multicast):\n        raise RuntimeError(\"Enter one public management IPv4 address with /32\")\n    expected = \"FortiAIGate-GPU-\" + name.lower()\n    if os.environ[\"AWS_REGION\"] != \"us-east-1\":\n        raise RuntimeError(\"Use us-east-1\")\n    stack = boto3.client(\"cloudformation\").describe_stacks(StackName=event[\"StackId\"])[\"Stacks\"][0]\n    if stack[\"StackId\"] != event[\"StackId\"] or stack[\"StackName\"] != expected:\n        raise RuntimeError(\"Use stack name \" + expected)\n    created = stack[\"CreationTime\"].astimezone(datetime.timezone.utc).replace(microsecond=0)\n    expires = created + datetime.timedelta(hours=8)\n    tags = {item[\"Key\"]: item[\"Value\"] for item in stack.get(\"Tags\", [])}\n    if (\"DeploymentGuide\" in tags or \"UserPrefix\" in tags or stack.get(\"DisableRollback\")):\n        raise RuntimeError(\"Keep rollback enabled and leave ownership tags blank\")\n    if stack.get(\"EnableTerminationProtection\"):\n        raise RuntimeError(\"Termination protection prevents scheduled lab cleanup\")\n    if stack.get(\"RoleARN\"):\n        raise RuntimeError(\"Leave the CloudFormation execution role blank for this lab\")\n    client = boto3.client(\"ec2\")\n    ready = {z[\"ZoneName\"] for z in client.describe_availability_zones()[\"AvailabilityZones\"]\n             if z[\"State\"] == \"available\" and z[\"ZoneType\"] == \"availability-zone\"}\n    pages = client.get_paginator(\"describe_instance_type_offerings\").paginate(\n        LocationType=\"availability-zone\", Filters=[{\"Name\":\"instance-type\",\"Values\":[\"g6e.2xlarge\"]}])\n    supported = {r[\"Location\"] for page in pages for r in page[\"InstanceTypeOfferings\"]\n                 if r[\"InstanceType\"] == \"g6e.2xlarge\"}\n    zones = sorted(ready & supported)\n    if not zones:\n        raise RuntimeError(\"No enabled zone offers g6e.2xlarge\")\n    ami = boto3.client(\"ssm\").get_parameter(Name=AMI_PARAMETER)[\"Parameter\"][\"Value\"]\n    images = client.describe_images(ImageIds=[ami], Owners=[\"099720109477\"])[\"Images\"]\n    if (len(images) != 1 or images[0][\"Architecture\"] != \"x86_64\"\n            or images[0][\"RootDeviceType\"] != \"ebs\" or images[0][\"State\"] != \"available\"):\n        raise RuntimeError(\"Canonical Ubuntu 22.04 x86_64 EBS image unavailable\")\n    pages = boto3.client(\"s3\").get_paginator(\"list_objects_v2\").paginate(\n        Bucket=\"wrady-fortiaigate-lab\", Prefix=\"FortiAIGate_8.0.2_GPU/\")\n    missing = missing_release_files([r for page in pages for r in page.get(\"Contents\", [])],\n                                    \"FortiAIGate_8.0.2_GPU\")\n    if missing:\n        raise RuntimeError(\"Missing or ambiguous GPU release file: \" + missing[0])\n    stamp = lambda t: t.strftime(\"%Y-%m-%dT%H:%M:%SZ\")\n    now = datetime.datetime.now(datetime.timezone.utc)\n    if expires <= now + datetime.timedelta(minutes=30):\n        raise RuntimeError(\"Insufficient time before expiry; create a new lab\")\n    return dict(Zones=\",\".join(zones), Image=ami, Root=images[0][\"RootDeviceName\"],\n                Created=stamp(created), DeleteAt=stamp(expires), Schedule=\"at(\"+stamp(expires)[:-1]+\")\",\n                HoldUntil=stamp(now + datetime.timedelta(minutes=20)))\n\n\ndef handler(event, context):\n    if event[\"ResourceType\"] != \"Custom::FortiAIGateConfig\":\n        return capacity_handler(event, context)\n    physical = event.get(\"PhysicalResourceId\") or \"config-\" + attempt_of(event)\n    try:\n        if event[\"StackId\"] != os.environ[\"STACK_ID\"] or event[\"LogicalResourceId\"] != \"LabConfig\":\n            raise RuntimeError(\"Invalid lab configuration callback\")\n        if event[\"RequestType\"] == \"Delete\":\n            data = {}\n        elif event[\"RequestType\"] == \"Create\":\n            props = event[\"ResourceProperties\"]\n            role_id = props.get(\"CleanupRoleId\", \"\")\n            if props.get(\"ConsoleVersion\") != \"1\" or not re.fullmatch(r\"AROA[A-Z0-9]{12,60}\", role_id):\n                raise RuntimeError(\"Console cleanup is not configured\")\n            physical = \"console-v1-\" + role_id\n            data = lab_config(event)\n        else:\n            raise RuntimeError(\"Create a new lab to change GPU settings\")\n    except Exception as error:\n        reason = str(error) if isinstance(error, RuntimeError) else code(error) or type(error).__name__\n        return respond(event, \"FAILED\", physical, reason=\"GPU preflight: \" + reason[:500])\n    respond(event, \"SUCCESS\", physical, data)\n"
+        },
+        "Environment": {
+          "Variables": {
+            "STACK_ID": {
+              "Ref": "AWS::StackId"
+            }
+          }
+        },
+        "FunctionName": {
+          "Fn::Sub": "${AWS::StackName}-capacity"
+        },
+        "Handler": "index.handler",
+        "MemorySize": 128,
+        "Role": {
+          "Fn::GetAtt": [
+            "CapacityRole",
+            "Arn"
+          ]
+        },
+        "Runtime": "python3.13",
+        "Timeout": 600
+      },
+      "Type": "AWS::Lambda::Function"
+    },
+    "CapacityLaunchTemplate": {
+      "DependsOn": "BudgetCleanupRole",
+      "Properties": {
+        "LaunchTemplateData": {
+          "CapacityReservationSpecification": {
+            "CapacityReservationTarget": {
+              "CapacityReservationId": {
+                "Ref": "CapacityReservation"
+              }
+            }
+          }
+        },
+        "LaunchTemplateName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_LaunchTemplate"
+        },
+        "TagSpecifications": [
+          {
+            "ResourceType": "launch-template",
+            "Tags": [
+              {
+                "Key": "Name",
+                "Value": {
+                  "Fn::Sub": "${Username}_FortiAIGate_GPU_LaunchTemplate"
+                }
+              },
+              {
+                "Key": "FortiAIGateBudgetStack",
+                "Value": {
+                  "Ref": "AWS::StackId"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "Type": "AWS::EC2::LaunchTemplate"
+    },
+    "CapacityLogs": {
+      "DependsOn": "BudgetCleanupRole",
+      "Properties": {
+        "LogGroupName": {
+          "Fn::Sub": "/aws/lambda/${AWS::StackName}-capacity"
+        },
+        "RetentionInDays": 1
+      },
+      "Type": "AWS::Logs::LogGroup"
+    },
+    "CapacityRelease": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "AvailabilityZones": {
+          "Fn::Split": [
+            ",",
+            {
+              "Fn::GetAtt": [
+                "LabConfig",
+                "Zones"
+              ]
+            }
+          ]
+        },
+        "DisplayPrefix": {
+          "Ref": "Username"
+        },
+        "InstanceId": {
+          "Ref": "Instance"
+        },
+        "InstanceType": "g6e.2xlarge",
+        "PrivateIpAddress": "10.250.20.10",
+        "ReservationId": {
+          "Ref": "CapacityReservation"
+        },
+        "ServiceTimeout": 660,
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "CapacityFunction",
+            "Arn"
+          ]
+        },
+        "SubnetId": {
+          "Ref": "Subnet"
+        },
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      },
+      "Type": "Custom::FortiAIGateCapacityRelease"
+    },
+    "CapacityReservation": {
+      "DependsOn": [
+        "BudgetCleanupRole",
+        "BudgetFunction",
+        "BudgetDeleteSchedule",
+        "BudgetWatchdogSchedule"
+      ],
+      "Properties": {
+        "AvailabilityZones": {
+          "Fn::Split": [
+            ",",
+            {
+              "Fn::GetAtt": [
+                "LabConfig",
+                "Zones"
+              ]
+            }
+          ]
+        },
+        "DisplayPrefix": {
+          "Ref": "Username"
+        },
+        "ExpiresAt": {
+          "Fn::GetAtt": [
+            "LabConfig",
+            "HoldUntil"
+          ]
+        },
+        "InstanceType": "g6e.2xlarge",
+        "ServiceTimeout": 660,
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "CapacityFunction",
+            "Arn"
+          ]
+        }
+      },
+      "Type": "Custom::FortiAIGateCapacity"
+    },
+    "CapacityRole": {
+      "DependsOn": "BudgetCleanupRole",
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "lambda.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": [
+                    "ec2:DescribeCapacityReservations",
+                    "ec2:DescribeInstances"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:Region": {
+                        "Ref": "AWS::Region"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": "ec2:CreateCapacityReservation",
+                  "Condition": {
+                    "NumericEquals": {
+                      "ec2:InstanceCount": 1
+                    },
+                    "StringEquals": {
+                      "aws:RequestTag/DeploymentGuide": "FortiAIGate-GPU-AWS-v1",
+                      "aws:RequestTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      },
+                      "ec2:EndDateType": "limited",
+                      "ec2:InstanceMatchCriteria": "targeted",
+                      "ec2:InstancePlatform": "Linux/UNIX",
+                      "ec2:InstanceType": "g6e.2xlarge",
+                      "ec2:Tenancy": "default"
+                    },
+                    "StringLike": {
+                      "ec2:AvailabilityZone": "us-east-1?"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:capacity-reservation/*"
+                  }
+                },
+                {
+                  "Action": "ec2:CreateTags",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:RequestTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      },
+                      "ec2:CreateAction": "CreateCapacityReservation"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:capacity-reservation/*"
+                  }
+                },
+                {
+                  "Action": "ec2:CancelCapacityReservation",
+                  "Condition": {
+                    "StringEquals": {
+                      "aws:ResourceTag/DeploymentGuide": "FortiAIGate-GPU-AWS-v1",
+                      "aws:ResourceTag/FortiAIGateBudgetStack": {
+                        "Ref": "AWS::StackId"
+                      }
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:capacity-reservation/*"
+                  }
+                },
+                {
+                  "Action": [
+                    "logs:CreateLogStream",
+                    "logs:PutLogEvents"
+                  ],
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/${AWS::StackName}-capacity:*"
+                  }
+                },
+                {
+                  "Action": [
+                    "ec2:DescribeImages",
+                    "ec2:DescribeInstanceTypeOfferings",
+                    "ec2:DescribeAvailabilityZones"
+                  ],
+                  "Condition": {
+                    "StringEquals": {
+                      "ec2:Region": "us-east-1"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": "*"
+                },
+                {
+                  "Action": "ssm:GetParameter",
+                  "Effect": "Allow",
+                  "Resource": "arn:aws:ssm:us-east-1::parameter/aws/service/canonical/ubuntu/server/22.04/stable/current/amd64/hvm/ebs-gp2/ami-id"
+                },
+                {
+                  "Action": "cloudformation:DescribeStacks",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Ref": "AWS::StackId"
+                  }
+                },
+                {
+                  "Action": "s3:ListBucket",
+                  "Condition": {
+                    "StringEquals": {
+                      "s3:prefix": "FortiAIGate_8.0.2_GPU/"
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": "arn:aws:s3:::wrady-fortiaigate-lab"
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": "ManageOnlyThisCapacityHold"
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_CapacityRole"
+        }
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "DefaultRoute": {
+      "DependsOn": [
+        "GatewayAttachment",
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "DestinationCidrBlock": "0.0.0.0/0",
+        "GatewayId": {
+          "Ref": "Gateway"
+        },
+        "RouteTableId": {
+          "Ref": "RouteTable"
+        }
+      },
+      "Type": "AWS::EC2::Route"
+    },
+    "ElasticIp": {
+      "DependsOn": [
+        "GatewayAttachment",
+        "BudgetCleanupRole",
+        "CapacityReservation"
+      ],
+      "Properties": {
+        "Domain": "vpc",
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_Elastic_IP"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          }
+        ]
+      },
+      "Type": "AWS::EC2::EIP"
+    },
+    "ElasticIpAssociation": {
+      "DependsOn": [
+        "GatewayAttachment",
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "AllocationId": {
+          "Fn::GetAtt": [
+            "ElasticIp",
+            "AllocationId"
+          ]
+        },
+        "InstanceId": {
+          "Ref": "Instance"
+        }
+      },
+      "Type": "AWS::EC2::EIPAssociation"
+    },
+    "Gateway": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_IGW"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          }
+        ]
+      },
+      "Type": "AWS::EC2::InternetGateway"
+    },
+    "GatewayAttachment": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "InternetGatewayId": {
+          "Ref": "Gateway"
+        },
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      },
+      "Type": "AWS::EC2::VPCGatewayAttachment"
+    },
+    "Instance": {
+      "DependsOn": [
+        "DefaultRoute",
+        "SubnetRoute",
+        "BudgetDeleteSchedule",
+        "BudgetWatchdogSchedule",
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "BlockDeviceMappings": [
+          {
+            "DeviceName": {
+              "Fn::GetAtt": [
+                "LabConfig",
+                "Root"
+              ]
+            },
+            "Ebs": {
+              "DeleteOnTermination": true,
+              "Encrypted": true,
+              "Iops": 3000,
+              "VolumeSize": 500,
+              "VolumeType": "gp3"
+            }
+          }
+        ],
+        "IamInstanceProfile": {
+          "Ref": "Profile"
+        },
+        "ImageId": {
+          "Fn::GetAtt": [
+            "LabConfig",
+            "Image"
+          ]
+        },
+        "InstanceType": "g6e.2xlarge",
+        "LaunchTemplate": {
+          "LaunchTemplateId": {
+            "Ref": "CapacityLaunchTemplate"
+          },
+          "Version": {
+            "Fn::GetAtt": [
+              "CapacityLaunchTemplate",
+              "LatestVersionNumber"
+            ]
+          }
+        },
+        "MetadataOptions": {
+          "HttpEndpoint": "enabled",
+          "HttpPutResponseHopLimit": 1,
+          "HttpTokens": "required"
+        },
+        "Monitoring": false,
+        "PrivateIpAddress": "10.250.20.10",
+        "PropagateTagsToVolumeOnCreation": true,
+        "SecurityGroupIds": [
+          {
+            "Ref": "SecurityGroup"
+          }
+        ],
+        "SubnetId": {
+          "Ref": "Subnet"
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_Docker"
+            }
+          },
+          {
+            "Key": "BudgetVersion",
+            "Value": "8h-delete-v2"
+          },
+          {
+            "Key": "BudgetCreatedAt",
+            "Value": {
+              "Fn::GetAtt": [
+                "LabConfig",
+                "Created"
+              ]
+            }
+          },
+          {
+            "Key": "BudgetDeleteAt",
+            "Value": {
+              "Fn::GetAtt": [
+                "LabConfig",
+                "DeleteAt"
+              ]
+            }
+          },
+          {
+            "Key": "BudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "PublicIpMode",
+            "Value": "elastic"
+          },
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          },
+          {
+            "Key": "UserPrefix",
+            "Value": {
+              "Fn::Select": [
+                2,
+                {
+                  "Fn::Split": [
+                    "-",
+                    {
+                      "Ref": "AWS::StackName"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "UserData": {
+          "Fn::Base64": {
+            "Fn::Join": [
+              "",
+              [
+                "#!/bin/bash\nset -Eeuo pipefail\numask 027\ninstall -d -m 0755 /var/lib/fortiaigate-prep\nexec >> /var/log/fortiaigate-gpu-prep.log 2>&1\nchmod 0640 /var/log/fortiaigate-gpu-prep.log\ntrap 'forti_rc=$?; printf \"GPU loader failed (exit %s). Read /var/log/fortiaigate-gpu-prep.log.\\n\" \"$forti_rc\" > /var/lib/fortiaigate-prep/GPU_FAILED; chmod 0644 /var/lib/fortiaigate-prep/GPU_FAILED; exit \"$forti_rc\"' ERR\nprintf 'gpu\\n' > /var/lib/fortiaigate-prep/edition\nprintf 'gpu\\n' > /var/lib/fortiaigate-prep/GPU_MODE\nprintf 'downloading the reviewed GPU preparation script\\n' > /var/lib/fortiaigate-prep/GPU_RUNNING\nchmod 0644 /var/lib/fortiaigate-prep/edition /var/lib/fortiaigate-prep/GPU_MODE /var/lib/fortiaigate-prep/GPU_RUNNING\nprintf '%s' eyJjbG91ZCI6ICJhd3MiLCAiZWRpdGlvbiI6ICJncHUiLCAicmVnaW9uIjogInVzLWVhc3QtMSIsICJyZWxlYXNlX3MzX3VyaSI6ICJzMzovL3dyYWR5LWZvcnRpYWlnYXRlLWxhYi9Gb3J0aUFJR2F0ZV84LjAuMl9HUFUvIn0= | base64 --decode > /etc/fortiaigate-prep.json\nchmod 0600 /etc/fortiaigate-prep.json\n",
+                "printf 'waiting for the allocated Elastic IP before downloads\\n' > /var/lib/fortiaigate-prep/GPU_RUNNING\npython3 - '",
+                {
+                  "Ref": "ElasticIp"
+                },
+                "' <<'FORTIAIGATE_ELASTIC_IP'\nimport ipaddress,sys,time,urllib.request\nexpected=str(ipaddress.IPv4Address(sys.argv[1]))\nclient=urllib.request.build_opener(urllib.request.ProxyHandler({}))\nstarted=time.monotonic();deadline=started+600;notice=started\nprint(\"Waiting for the allocated Elastic IP before downloads...\",flush=True)\nwhile time.monotonic()<deadline:\n    try:\n        req=urllib.request.Request(\"http://169.254.169.254/latest/api/token\",method=\"PUT\",headers={\"X-aws-ec2-metadata-token-ttl-seconds\":\"60\"})\n        with client.open(req,timeout=3) as response: token=response.read().decode(\"ascii\").strip()\n        req=urllib.request.Request(\"http://169.254.169.254/latest/meta-data/public-ipv4\",headers={\"X-aws-ec2-metadata-token\":token})\n        with client.open(req,timeout=3) as response: actual=response.read().decode(\"ascii\").strip()\n        if str(ipaddress.IPv4Address(actual))==expected:\n            print(\"PASS: Elastic IP \"+expected+\" is associated; continuing preparation.\",flush=True)\n            break\n    except (OSError,ValueError): pass\n    if time.monotonic()>=notice:\n        print(\"Waiting for Elastic IP association (\"+str(int(time.monotonic()-started))+\"s elapsed)...\",flush=True)\n        notice=time.monotonic()+30\n    time.sleep(3)\nelse: sys.exit(\"STOP: Elastic IP association was not confirmed within 10 minutes; no downloads started.\")\nFORTIAIGATE_ELASTIC_IP\nprintf 'downloading the reviewed GPU preparation script\\n' > /var/lib/fortiaigate-prep/GPU_RUNNING\n",
+                "if ! command -v curl >/dev/null 2>&1; then\n  export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l\n  apt-get -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 update\n  apt-get -o DPkg::Lock::Timeout=300 -o Acquire::Retries=3 install -y ca-certificates curl\nfi\nforti_download=$(mktemp /tmp/fortiaigate-gpu-prep.XXXXXXXX.sh)\ncurl --fail --location --show-error --retry 3 --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 300 \\\n  https://raw.githubusercontent.com/WEEMR/FortiAIGate/gpu-2026-12-17.2/scripts/AWS/GPU/releases/2026-12-17.2/user_data/prepare_fortiaigate_gpu.sh --output \"$forti_download\"\nprintf '%s  %s\\n' 0e8fa6c1837d3eeb2dbdeb6b53716258d4c44771dc0dc7e320a8f2f307f09156 \"$forti_download\" | sha256sum --check\nbash -n \"$forti_download\"\ninstall -m 0700 \"$forti_download\" /usr/local/sbin/prepare_fortiaigate_gpu.sh\nrm -f \"$forti_download\"\n/usr/local/sbin/prepare_fortiaigate_gpu.sh\n"
+              ]
+            ]
+          }
+        }
+      },
+      "Type": "AWS::EC2::Instance"
+    },
+    "LabConfig": {
+      "Properties": {
+        "CleanupRoleId": {
+          "Fn::GetAtt": [
+            "BudgetCleanupRole",
+            "RoleId"
+          ]
+        },
+        "ConsoleVersion": {
+          "Fn::ImportValue": "FortiAIGate-GPU-AutoCleanup-ConsoleV1"
+        },
+        "ManagementIPv4": {
+          "Ref": "ManagementIPv4"
+        },
+        "ServiceTimeout": 660,
+        "ServiceToken": {
+          "Fn::GetAtt": [
+            "CapacityFunction",
+            "Arn"
+          ]
+        },
+        "Username": {
+          "Ref": "Username"
+        }
+      },
+      "Type": "Custom::FortiAIGateConfig"
+    },
+    "Profile": {
+      "DependsOn": [
+        "BudgetCleanupRole",
+        "CapacityReservation"
+      ],
+      "Properties": {
+        "InstanceProfileName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_SSMProfile"
+        },
+        "Roles": [
+          {
+            "Ref": "Role"
+          }
+        ]
+      },
+      "Type": "AWS::IAM::InstanceProfile"
+    },
+    "Role": {
+      "DependsOn": [
+        "BudgetCleanupRole",
+        "CapacityReservation"
+      ],
+      "Properties": {
+        "AssumeRolePolicyDocument": {
+          "Statement": [
+            {
+              "Action": "sts:AssumeRole",
+              "Effect": "Allow",
+              "Principal": {
+                "Service": "ec2.amazonaws.com"
+              }
+            }
+          ],
+          "Version": "2012-10-17"
+        },
+        "ManagedPolicyArns": [
+          {
+            "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+          }
+        ],
+        "Policies": [
+          {
+            "PolicyDocument": {
+              "Statement": [
+                {
+                  "Action": "s3:ListBucket",
+                  "Condition": {
+                    "StringLike": {
+                      "s3:prefix": [
+                        "FortiAIGate_8.0.2_GPU",
+                        "FortiAIGate_8.0.2_GPU/",
+                        "FortiAIGate_8.0.2_GPU/*"
+                      ]
+                    }
+                  },
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::wrady-fortiaigate-lab"
+                  }
+                },
+                {
+                  "Action": "s3:GetObject",
+                  "Effect": "Allow",
+                  "Resource": {
+                    "Fn::Sub": "arn:${AWS::Partition}:s3:::wrady-fortiaigate-lab/FortiAIGate_8.0.2_GPU/*"
+                  }
+                }
+              ],
+              "Version": "2012-10-17"
+            },
+            "PolicyName": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_S3Read"
+            }
+          }
+        ],
+        "RoleName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_SSMRole"
+        },
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_SSMRole"
+            }
+          }
+        ]
+      },
+      "Type": "AWS::IAM::Role"
+    },
+    "RouteTable": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_Route_Table"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      },
+      "Type": "AWS::EC2::RouteTable"
+    },
+    "SecurityGroup": {
+      "DependsOn": [
+        "BudgetCleanupRole",
+        "LabConfig"
+      ],
+      "Properties": {
+        "GroupDescription": "FortiAIGate GPU HTTPS from one browser IP; administration through SSM",
+        "GroupName": {
+          "Fn::Sub": "${Username}_FortiAIGate_GPU_NSG"
+        },
+        "SecurityGroupEgress": [
+          {
+            "CidrIp": "0.0.0.0/0",
+            "IpProtocol": "-1"
+          }
+        ],
+        "SecurityGroupIngress": [
+          {
+            "CidrIp": {
+              "Ref": "ManagementIPv4"
+            },
+            "Description": "HTTPS from browser IPv4 only",
+            "FromPort": 443,
+            "IpProtocol": "tcp",
+            "ToPort": 443
+          }
+        ],
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_NSG"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          },
+          {
+            "Key": "UserPrefix",
+            "Value": {
+              "Fn::Select": [
+                2,
+                {
+                  "Fn::Split": [
+                    "-",
+                    {
+                      "Ref": "AWS::StackName"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      },
+      "Type": "AWS::EC2::SecurityGroup"
+    },
+    "Subnet": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "AvailabilityZone": {
+          "Fn::GetAtt": [
+            "CapacityReservation",
+            "AvailabilityZone"
+          ]
+        },
+        "CidrBlock": "10.250.20.0/24",
+        "MapPublicIpOnLaunch": false,
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_Subnet"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          },
+          {
+            "Key": "UserPrefix",
+            "Value": {
+              "Fn::Select": [
+                2,
+                {
+                  "Fn::Split": [
+                    "-",
+                    {
+                      "Ref": "AWS::StackName"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "VpcId": {
+          "Ref": "Vpc"
+        }
+      },
+      "Type": "AWS::EC2::Subnet"
+    },
+    "SubnetRoute": {
+      "DependsOn": [
+        "BudgetCleanupRole"
+      ],
+      "Properties": {
+        "RouteTableId": {
+          "Ref": "RouteTable"
+        },
+        "SubnetId": {
+          "Ref": "Subnet"
+        }
+      },
+      "Type": "AWS::EC2::SubnetRouteTableAssociation"
+    },
+    "Vpc": {
+      "Properties": {
+        "CidrBlock": "10.250.0.0/16",
+        "EnableDnsHostnames": true,
+        "EnableDnsSupport": true,
+        "Tags": [
+          {
+            "Key": "Name",
+            "Value": {
+              "Fn::Sub": "${Username}_FortiAIGate_GPU_VPC"
+            }
+          },
+          {
+            "Key": "FortiAIGateBudgetStack",
+            "Value": {
+              "Ref": "AWS::StackId"
+            }
+          },
+          {
+            "Key": "DeploymentGuide",
+            "Value": "FortiAIGate-GPU-AWS-v1"
+          },
+          {
+            "Key": "UserPrefix",
+            "Value": {
+              "Fn::Select": [
+                2,
+                {
+                  "Fn::Split": [
+                    "-",
+                    {
+                      "Ref": "AWS::StackName"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "Type": "AWS::EC2::VPC"
+    }
+  }
+}
