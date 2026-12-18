@@ -2,7 +2,7 @@
   "edition": "gpu-files",
   "files": {
     "FortiAIGate_GPU_Files.sh": {
-      "sha256": "d13da2ee99112a7465f2ce8878e6ab5491c4b617a051f9bc1a714394d1b8c335",
+      "sha256": "c252b35f838a8214ef2bdccd80ad4a923a577e0dc277bbad0c6fb7dec18a93ed",
       "size": 13596
     },
     "MD5SUMS": {
@@ -12,8 +12,12 @@
     "SHA512SUMS": {
       "sha256": "57f9570b019b1fa00cce8218c1c94643d12a13de0a1d92abc3cce6a1a60a9c3e",
       "size": 2033
+    },
+    "gpu.sh": {
+      "sha256": "ebe3afc018fcacaa75b4f0eb634c86010e9b9d6ddd956c5bccbcc70e0b3e350b",
+      "size": 921
     }
   },
   "schema_version": 1,
-  "version": "2026-12-17.1"
+  "version": "2026-12-17.2"
 }

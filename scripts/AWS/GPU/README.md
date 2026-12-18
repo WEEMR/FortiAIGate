@@ -44,6 +44,13 @@ Versioned downloads use [immutable gpu-2026-12-17.2](https://github.com/WEEMR/Fo
 | File | [files/releases/2026-12-17.1/SHA512SUMS](files/releases/2026-12-17.1/SHA512SUMS) | GNU SHA-512 checklist for ten original images and one installer. |
 | File | [files/releases/2026-12-17.1/manifest.json](files/releases/2026-12-17.1/manifest.json) | SHA-256 and sizes of the standalone helper and both checksum lists. |
 | File | [files/releases/2026-12-17.1/publication.json](files/releases/2026-12-17.1/publication.json) | Immutable GPU files publication metadata. |
+| Folder | [files/releases/2026-12-17.2/](files/releases/2026-12-17.2/) | Standalone GPU files release from immutable tag gpu-files-2026-12-17.2. |
+| File | [files/releases/2026-12-17.2/FortiAIGate_GPU_Files.sh](files/releases/2026-12-17.2/FortiAIGate_GPU_Files.sh) | Use --presign BUCKET in AWS CloudShell, or --verify-only [DIR] on Linux for manually downloaded archives. |
+| File | [files/releases/2026-12-17.2/MD5SUMS](files/releases/2026-12-17.2/MD5SUMS) | GNU MD5 checklist for ten original images and one installer. |
+| File | [files/releases/2026-12-17.2/SHA512SUMS](files/releases/2026-12-17.2/SHA512SUMS) | GNU SHA-512 checklist for ten original images and one installer. |
+| File | [files/releases/2026-12-17.2/gpu.sh](files/releases/2026-12-17.2/gpu.sh) | Short Linux and CloudShell entry point. Verifies the versioned GPU file helper before execution. |
+| File | [files/releases/2026-12-17.2/manifest.json](files/releases/2026-12-17.2/manifest.json) | SHA-256 and sizes of the standalone helper and both checksum lists. |
+| File | [files/releases/2026-12-17.2/publication.json](files/releases/2026-12-17.2/publication.json) | Immutable GPU files publication metadata. |
 | Folder | [releases/](releases/) | Retained version directories for reproducible downloads and rollback; existing snapshot bytes are preserved. |
 | Folder | [releases/2026-11-02.1/](releases/2026-11-02.1/) | Published AWS L40S GPU snapshot 2026-11-02.1, associated with immutable tag gpu-2026-11-02.1. |
 | File | [releases/2026-11-02.1/FortiAIGate_AWS_GPU_Lab_Scripts.zip](releases/2026-11-02.1/FortiAIGate_AWS_GPU_Lab_Scripts.zip) | AWS GPU script bundle with launcher, lifecycle actions, preparation helpers, instructions and integrity records. |

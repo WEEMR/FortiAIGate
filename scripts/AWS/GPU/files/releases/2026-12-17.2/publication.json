@@ -1,0 +1,29 @@
+{
+  "files": {
+    "FortiAIGate_GPU_Files.sh": {
+      "sha256": "c252b35f838a8214ef2bdccd80ad4a923a577e0dc277bbad0c6fb7dec18a93ed",
+      "size": 13596
+    },
+    "MD5SUMS": {
+      "sha256": "e19f4bebd0cea8355705449e7208bf10f23f8f09799c3eed640676d1669b1f1d",
+      "size": 977
+    },
+    "SHA512SUMS": {
+      "sha256": "57f9570b019b1fa00cce8218c1c94643d12a13de0a1d92abc3cce6a1a60a9c3e",
+      "size": 2033
+    },
+    "gpu.sh": {
+      "sha256": "ebe3afc018fcacaa75b4f0eb634c86010e9b9d6ddd956c5bccbcc70e0b3e350b",
+      "size": 921
+    },
+    "manifest.json": {
+      "sha256": "2e432e7e59c5f488ad78bace8181aa97b9cbd6316e883cfce593796545338ef8",
+      "size": 624
+    }
+  },
+  "repository": "WEEMR/FortiAIGate",
+  "schema_version": 1,
+  "stable_files": {},
+  "tag": "gpu-files-2026-12-17.2",
+  "version": "2026-12-17.2"
+}
